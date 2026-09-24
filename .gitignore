@@ -4,5 +4,8 @@
 *fdb_latexmk
 *.fls
 *.DS_Store
+*.bib
+*.bbl
+*.blg
 papers
 submission/
