@@ -1,0 +1,153 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+% The preceding line is only needed to identify funding in the first footnote. If that is unneeded, please comment it out.
+%Template version as of 6/27/2024
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+\begin{filecontents*}{references.bib}
+@INPROCEEDINGS{composite_cores,
+  author={Lukefahr, Andrew and Padmanabha, Shruti and Das, Reetuparna and Sleiman, Faissal M. and Dreslinski, Ronald and Wenisch, Thomas F. and Mahlke, Scott},
+  booktitle={2012 45th Annual IEEE/ACM International Symposium on Microarchitecture}, 
+  title={Composite Cores: Pushing Heterogeneity Into a Core}, 
+  year={2012},
+  volume={},
+  number={},
+  pages={317-328},
+  keywords={Engines;Switches;Multicore processing;Energy efficiency;Registers;Costs;Logic;Microarchitecture;Hardware;Computer architecture;heterogeneous architecture;core microarchitecure;split pipelines;reactive controller},
+  doi={10.1109/MICRO.2012.37}}
+\end{filecontents*}
+
+\begin{document}
+
+\title{Composite Cores: Pushing Heterogeneity Into a Core\\}
+
+\author{\IEEEauthorblockN{Hari Vikinesh}25m1229@iitb.ac.in\\
+\textit{Indian Institutive of Technology, Bombay} \\
+}
+
+\maketitle
+
+\section{Introduction}
+
+Traditional heterogeneous multicore processors use different types of cores, such as big and little cores, to improve energy efficiency. An application 
+can migrate between these cores depending on its current performance requirements. However, migrating a thread between separate cores requires transferring 
+or rebuilding architectural and microarchitectural state, making migration expensive. Consequently, conventional heterogeneous systems typically switch 
+at a coarse granularity, which prevents them from exploiting short periods where a simpler and more energy-efficient core could execute the application 
+without significant performance loss.
+
+This paper proposes Composite Cores, an architecture that brings heterogeneity inside a single processor core by combining a high-performance big $\mu$Engine 
+with an energy-efficient little $\mu$Engine. The two $\mu$Engines share important hardware structures such as the fetch unit, branch predictor, and L1 
+caches, while maintaining separate backends. This significantly reduces the state that must be transferred during a switch, allowing fine-grained switching 
+at approximately thousand-instruction granularity. An online controller predicts the performance of the inactive $\mu$Engine and dynamically switches 
+between the two while maintaining a configurable performance-loss bound. The evaluation reports that Composite Cores can map an average of 25\% of 
+execution to the little $\mu$Engine, achieving 18\% energy savings while limiting performance degradation to 5\%. \cite{composite_cores}
+
+\begin{enumerate}
+    \item Proposes Composite Cores, which integrate heterogeneous big and little $\mu$Engines within a single core.
+    \item Shares architectural state such as the fetch unit, branch predictor, and L1 caches to reduce migration overhead.
+    \item Introduces speculative register-state transfer so that register migration latency can be hidden during pipeline draining.
+    \item Proposes a reactive online controller that predicts the performance of the inactive $\mu$Engine using hardware performance metrics.
+\end{enumerate}
+
+\section{Proposal}
+
+The main idea of Composite Cores is to combine two heterogeneous execution engines inside a single core. The big $\mu$Engine is a wide out-of-order backend 
+designed for high performance, while the little $\mu$Engine is a simpler in-order backend designed for energy efficiency. Only one $\mu$Engine executes 
+at a time. The architecture dynamically selects the appropriate $\mu$Engine according to the current characteristics of the application. Since both 
+$\mu$Engines share the fetch unit, branch predictor, instruction cache, and data cache, most microarchitectural state does not need to be transferred 
+during a switch. The register file is the main architectural state that needs to be transferred.
+
+The switching decision is handled by a Reactive Online Controller. It observes performance metrics from the active $\mu$Engine and estimates how the 
+inactive $\mu$Engine would perform. A linear performance model uses metrics such as active-engine cycles, memory-level parallelism (MLP), instruction-
+level parallelism (ILP), L2 hits, L2 misses, and branch mispredictions. A threshold controller maintains the accumulated performance loss relative 
+to the all-big-engine execution and determines how much additional slowdown can be tolerated. The switching controller then selects the $\mu$Engine 
+that provides better energy efficiency while keeping performance within the user-selected bound.
+
+\section{Key Takeaways}
+
+\begin{enumerate}
+    \item Sharing microarchitectural state can make context migration much cheaper than transferring the complete processor state between independent cores.
+    \item Fine-grained switching exposes short application phases that conventional heterogeneous multicore systems cannot exploit because of their high migration overhead.
+    \item A performance model can estimate the behavior of an inactive execution engine without actually executing the application on that engine.
+    \item Energy savings do not necessarily require maximizing little-core utilization. The objective is to use the little $\mu$Engine when its performance 
+      is sufficiently close to that of the big $\mu$Engine.
+\end{enumerate}
+
+\section{Strengths}
+
+\begin{enumerate}
+    \item \textbf{Fine-grained heterogeneity:} The main strength is moving heterogeneity inside a core, which allows switching at a much finer granularity than conventional heterogeneous multicore designs.
+    \item \textbf{Low migration overhead:} Sharing the frontend, branch predictor, and caches means that only the register state needs to be explicitly transferred. The paper further uses speculative register transfer while the active pipeline is draining to hide much of this latency.
+    \item \textbf{Adaptive control:} The Reactive Online Controller continuously adjusts switching decisions based on observed application behavior instead of relying only on coarse-grained phase detection.
+    \item \textbf{Configurable performance constraint:} The architecture allows the system or user to specify the maximum acceptable performance degradation and then attempts to maximize energy savings within that constraint.
+\end{enumerate}
+
+\section{Questions}
+
+\begin{itemize}
+    \item How sensitive is the controller to inaccurate performance predictions?
+    \item How would multiple little or big $\mu$Engines be incorporated into a Composite Core?
+    \item How would interrupts, exceptions, context switches, and operating-system events interact with the fine-grained $\mu$Engine switching mechanism?
+\end{itemize}
+
+\section{Weaknesses}
+
+The little $\mu$Engine cannot achieve the same energy efficiency as an independent little core because it shares hardware designed for the big 
+$\mu$Engine. In particular, the shared frontend and data cache are over-provisioned for the little $\mu$Engine, and the big $\mu$Engine still contributes 
+leakage power even when the little $\mu$Engine is active.
+
+The switching mechanism also depends on the accuracy of the performance model. The paper reports that the Little-to-Big model is less accurate because the big 
+$\mu$Engine contains additional mechanisms for exploiting ILP and MLP. Although errors can partially cancel over many quanta, individual predictions can still have significant error.
+
+\subsection{Idea}
+
+\begin{itemize}
+    \item The shared frontend and L1 data cache are over-provisioned when the little $\mu$Engine is active, reducing the potential energy savings.
+    \item The big $\mu$Engine contributes leakage power even when it is not actively executing.
+\end{itemize}
+
+\subsection{Methodology}
+
+\begin{itemize}
+    \item The evaluation uses only nine SPEC CPU2000 benchmarks: astar, bzip2, gcc, gobmk, h264ref, hmmer, mcf, omnetpp, and sjeng.
+    \item The controller coefficients are generated using profiling and ridge regression. Although the architecture supports per-application coefficients,
+      the evaluation uses generic coefficients rather than application-specific models.
+    \item The quantum-length analysis initially uses an oracle that knows the performance of both $\mu$Engines. Although later sections evaluate the 
+      realistic regression model, the oracle results establish an idealized upper bound that may not be achievable in practice.
+\end{itemize}
+
+\subsection{Unanswered Questions}
+
+\begin{itemize}
+    \item The paper does not fully investigate how the controller should adapt the quantum length dynamically.
+    \item The scalability of Composite Cores beyond a pair of one big and one little $\mu$Engine is not evaluated.
+    \item The paper does not extensively evaluate workloads outside the selected SPEC CPU2000 benchmarks.
+    \item The effect of operating-system activity, interrupts, exceptions, and thread context switching on the fine-grained switching mechanism is not discussed in detail.
+\end{itemize}
+
+\section{Extension}
+
+\begin{itemize}
+    \item \textbf{Adaptive quantum length:} Instead of using a fixed 1000-instruction quantum, the controller could dynamically increase or decrease the 
+      quantum depending on application phase stability and switching frequency.
+    \item \textbf{Online model adaptation:} The regression coefficients could be continuously updated using runtime observations so that the performance 
+      estimator adapts to changing workload behavior.
+    \item \textbf{Multiple $\mu$Engines:} The idea could be extended beyond two execution engines, for example by having several levels of compute capability and selecting among them according to the current performance requirement.
+\end{itemize}
+
+\bibliographystyle{IEEEtran}
+% argument is your BibTeX string definitions and bibliography database(s)
+%\bibliography{IEEEabrv,../bib/paper}
+\bibliography{references}
+% \section
+
+\end{document}
+
