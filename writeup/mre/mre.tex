@@ -1,0 +1,131 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+% The preceding line is only needed to identify funding in the first footnote. If that is unneeded, please comment it out.
+%Template version as of 6/27/2024
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+\begin{filecontents*}{references.bib}
+@INPROCEEDINGS{MRE,
+  author={Subramanyan, Pramod and Singh, Virendra and Saluja, Kewal K. and Larsson, Erik},
+  title={Multiplexed redundant execution: A technique for efficient fault tolerance in chip multiprocessors}, 
+  year={2010},
+  volume={},
+  number={},
+  pages={1572-1577},
+  keywords={Fault tolerance;Job shop scheduling;Throughput;CMOS process;Microprocessors;Manufacturing processes;Redundancy;Energy consumption;Performance loss},
+  doi={10.1109/DATE.2010.5457061}}
+\end{filecontents*}
+
+\begin{document}
+
+\title{Multiplexed redundant execution: A technique for efficient fault tolerance in chip multiprocessors \\}
+
+\author{\IEEEauthorblockN{Hari Vikinesh}25m1229@iitb.ac.in\\
+\textit{Indian Institutive of Technology, Bombay} \\
+}
+
+\maketitle
+
+\section{Introduction}
+
+Continued technology scaling has increased the susceptibility of processors to transient faults, permanent faults, manufacturing defects, and process 
+variations. Redundant execution can provide fault tolerance by executing the same application on multiple cores, but conventional approaches require 
+two cores for every logical thread, resulting in significant throughput loss.
+
+This paper proposes Multiplexed Redundant Execution (MRE) \cite{mre}, an architectural technique that executes multiple trailing threads on a single 
+processor core. MRE exploits execution assistance from the leading cores, particularly forwarded load values and branch outcomes, to accelerate 
+trailing-thread execution and use the freed execution bandwidth for other trailing threads.
+
+\begin{enumerate}
+    \item Introduces multiplexing of multiple trailing threads on a single processor core using coarse-grained multithreading.
+    \item Introduces mechanisms for sharing the Load Value Queue (LVQ) and Branch Outcome Queue (BOQ) among multiple trailing threads.
+\end{enumerate}
+
+\section{Proposal}
+
+MRE divides the CMP into leading-core, trailing-core, and non-redundant pools. Each fault-tolerant application has a leading thread running on a leading 
+core and a trailing thread running on a trailing core. Unlike conventional redundant execution, multiple trailing threads can share one trailing core 
+using coarse-grained multithreading.
+
+The leading core forwards load values and branch outcomes to the corresponding trailing thread. This reduces data-cache misses and branch mispredictions 
+in the trailing core, allowing it to execute faster and leaving enough execution bandwidth to execute other trailing threads. Requests from different 
+leading cores are stored in a Run Request Queue (RRQ), and the trailing core switches between them at chunk boundaries.
+
+\section{Key Takeaways}
+
+\begin{enumerate}
+    \item Redundant execution does not necessarily require one dedicated trailing core per leading core.
+    \item Execution assistance can create sufficient slack to multiplex multiple trailing threads on one core.
+    \item Coarse-grained multithreading can be used to share a processor core among redundant trailing threads with limited interference.
+    \item Fault tolerance can be maintained while reducing the number of cores required for redundant execution.
+\end{enumerate}
+
+\section{Strengths}
+
+\begin{enumerate}
+    \item Reduces the throughput loss of conventional dual-core redundant execution by sharing a trailing core among multiple applications.
+    \item Maintains fault detection and recovery while reducing the number of cores required for redundancy.
+    \item Uses execution assistance to make multiplexing practical rather than simply time-sharing full-speed trailing threads.
+    \item The evaluation reports up to 23\% throughput improvement over CRT and 16\% over an ideal DMR system.
+\end{enumerate}
+
+\section{Questions}
+
+\begin{itemize}
+  \item Sensitivity analysis of following parameters are not performed: Chunk size, optiomal trailing threads per core, fingerprint comparison interval.
+  \item How are LVQ and BOQ sections allocated when several trailing threads simultaneously require additional entries?
+  \item What scheduling policy does the operating system use when assigning leading and trailing cores?
+\end{itemize}
+
+\section{Weaknesses}
+
+MRE reduces the number of cores required for redundant execution, but the trailing core still requires additional architectural state for multiple 
+contexts, including register storage, LVQ, BOQ, and RRQ. Performance can also depend strongly on how much execution assistance a workload receives. 
+
+\subsection{Idea}
+
+\begin{itemize}
+    \item Workloads that receive little benefit from forwarded load values and branch outcomes may not provide enough slack for effective multiplexing.
+    \item Increasing the number of trailing threads may increase context-switching and resource-sharing overhead.
+    \item Some memory-access and cache-controller faults cannot be detected because the memory hierarchy is not redundantly accessed.
+\end{itemize}
+
+\subsection{Methodology}
+
+\begin{itemize}
+    \item Only nine SPEC CPU2000 benchmarks are used, with MinneSPEC reduced inputs for much of the evaluation.
+    \item The main multiplexing evaluation considers two-program workloads, so scalability to a larger number of concurrent trailing threads is not demonstrated.
+\end{itemize}
+
+\subsection{Unanswered Questions}
+
+\begin{itemize}
+    \item The paper does not clearly establish how the optimal multiplexing degree should be selected for different workloads.
+    \item The impact of different chunk sizes on throughput and context-switching overhead is not extensively explored.
+    \item The scalability of MRE beyond two multiplexed trailing threads is not evaluated.
+    \item The interaction between multiplexing and different memory-system configurations is not studied in detail.
+\end{itemize}
+
+\section{Extension}
+
+\begin{itemize}
+    \item Develop adaptive chunk sizes based on RRQ occupancy and trailing-thread progress.
+    \item Dynamically determine the number of trailing threads that should share each core.
+\end{itemize}
+
+\bibliographystyle{IEEEtran}
+% argument is your BibTeX string definitions and bibliography database(s)
+%\bibliography{IEEEabrv,../bib/paper}
+\bibliography{references}
+% \section
+
+\end{document}
+
