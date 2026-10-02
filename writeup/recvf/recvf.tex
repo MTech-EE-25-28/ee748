@@ -1,0 +1,127 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+% The preceding line is only needed to identify funding in the first footnote. If that is unneeded, please comment it out.
+%Template version as of 6/27/2024
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+\begin{filecontents*}{references.bib}
+@INPROCEEDINGS{recvf,
+  author={Subramanyan, Pramod and Singh, Virendra and Saluja, Kewal K. and Larsson, Erik},
+  booktitle={2010 IEEE/IFIP International Conference on Dependable Systems and Networks (DSN)}, 
+  title={Energy-efficient fault tolerance in chip multiprocessors using Critical Value Forwarding}, 
+  year={2010},
+  volume={},
+  number={},
+  pages={121-130},
+  keywords={Energy efficiency;Fault tolerance;Microprocessors;Fault tolerant systems;Hardware;Temperature;Power dissipation;Energy consumption;Fault detection;Proposals},
+  doi={10.1109/DSN.2010.5544918}}
+\end{filecontents*}
+
+\begin{document}
+
+\title{Energy-Efficient Fault Tolerance in Chip Multiprocessors Using Critical Value Forwarding \\}
+
+\author{\IEEEauthorblockN{Hari Vikinesh}25m1229@iitb.ac.in\\
+\textit{Indian Institutive of Technology, Bombay} \\
+}
+
+\maketitle
+
+\section{Introduction}
+
+Over the years, continued scaling of silicon fabrication technology permitted exponential increases in the transistor budgets of the microprocessors.
+Even though, it increases the performance of the processor, the energy efficiency and reliability of the system started to degrade over the years. To 
+get reliable results, architects started to have redundant cores and use them for result verifications but it leaded higher energy consumptions. As 
+a counter-measure this paper proposes Redundant Execution using Critical Value Forwarding (RECVF) \cite{recvf}, an architecture for energy-efficient 
+fault-tolerant CMPs. It executes on logical thread on two cores (leading + trailing) cores.
+
+The major contribution of the paper is as follows:
+
+\begin{enumerate}
+  \item Critical Value Forwarding (CVF), the leading core assists the execution of the trailing core by forwarding the results of instructions on the 
+    critical path.
+  \item To combine CVF with that of per-core Dynamic Voltage Frequency Scaling (DVFS).
+\end{enumerate}
+
+\section{Proposal}
+
+RECVF uses CVF as follows: CVF breaks data dependence chains in the trailing core because the results of instructions on the critical path are made 
+available to the trailing core even before they complete execution. This in tum allows instructions dependent on these instructions to execute earlier,
+creating a cascade effect that improves the performance of the trailing core. The communication between the cores managed using a shared bus interconnect.
+
+To identify critical path instructions, different heuristics have been proposed and majorly evaluated with the following configurations for energy-efficiency
+1. Partial Load Replication (PLR) 2. Full Load Replication (FLR) with Queue Size (QSize) and IPC. Critical value forwarding creates slack in the trailing core 
+which can be exploited by operating the core at a lower voltage frequency level. But as the slack can vary according to the program phase, two algorithms namely 
+QSize-DVFS and IPC-DVFS algorithms have been utilized to choose the DVFS ratios. 
+
+\section{Key Takeaways}
+
+\begin{enumerate}
+  \item It is possible to detect faults even if the forwarded values are incorrect, as the instructions are evaluated eventually. 
+  \item If all the critical values are forwarded, which speedup the trailing thread, but it requires high bandwidth requirement, eventually requiring higher energy.
+  \item Utilizing DVFS should be optimal, as itself has certain switching delay and energy consumptions.
+\end{enumerate}
+
+\section{Strengths}
+
+\begin{enumerate}
+  \item RECVF has a performance overhead of less than 1.2\% for a shared-L2 CMP and consumed only 1.26 times the energy of the baseline processor.
+  \item Even with higher latency interconnects and private caches, RECVF had a perforamance overheaed of less than 4.0\% and consumed 1.45 times 
+    the energy of the baseline processor.
+\end{enumerate}
+
+\section{Questions}
+
+\begin{itemize}
+    \item How are the thresholds for the \textit{fanout2} critical-value heuristic selected dynamically or across different workloads?
+    \item What is the exact hardware implementation and latency of transferring critical values between the leading and trailing cores?
+    \item Sensitivity analysis on following design parameters are not analyzed, BOQ, IRQ sizes, fingerprinting granularity.
+    \item How does RECVF handle faults occurring in the interconnect or the fingerprint-generation/comparison logic?
+\end{itemize}
+
+\section{Weaknesses}
+
+\subsection{Idea}
+
+\begin{itemize}
+    \item The approach depends on correctly identifying critical instructions; ineffective identification can reduce the available slack and energy savings.
+    \item The technique does not provide complete coverage for all cache-coherence-related faults.
+\end{itemize}
+
+\subsection{Methodology}
+
+\begin{itemize}
+    \item Only 20 SPEC CPU2000 benchmarks are evaluated, with one SimPoint of one billion instructions per benchmark.
+    \item Fault coverage is discussed analytically, but extensive fault-injection experiments are not presented.
+\end{itemize}
+
+\subsection{Unanswered Questions}
+
+\begin{itemize}
+    \item The exact hardware cost and area overhead of the IRQ, BOQ, fingerprinting, and checkpoint mechanisms are not quantified.
+    \item The exact fault model and fault injection methodology are not described in detail.
+\end{itemize}
+
+\section{Extension}
+
+\begin{itemize}
+    \item Extend RECVF to heterogeneous or many-core processors with NoC-based communication.
+    \item Improve fault coverage for cache coherence, interconnect, and forwarding-path faults.
+\end{itemize}
+
+\bibliographystyle{IEEEtran}
+% argument is your BibTeX string definitions and bibliography database(s)
+%\bibliography{IEEEabrv,../bib/paper}
+\bibliography{references}
+% \section
+
+\end{document}
+
