@@ -1,0 +1,116 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+% The preceding line is only needed to identify funding in the first footnote. If that is unneeded, please comment it out.
+%Template version as of 6/27/2024
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+\begin{filecontents*}{references.bib}
+@INPROCEEDINGS{ucp,
+  author={Qureshi, Moinuddin K. and Patt, Yale N.},
+  booktitle={2006 39th Annual IEEE/ACM International Symposium on Microarchitecture (MICRO'06)}, 
+  title={{Utility-Based Cache Partitioning: A Low-Overhead, High-Performance, Runtime Mechanism to Partition Shared Caches}}, 
+  year={2006},
+  volume={},
+  number={},
+  pages={423-432},
+  keywords={Runtime;Application software;Circuits;Yarn;Hardware;Monitoring;Partitioning algorithms;Resource management;Multicore processing},
+  doi={10.1109/MICRO.2006.49}}
+\end{filecontents*}
+
+\begin{document}
+
+\title{Utility-Based Cache Partitioning: A Low-Overhead, High-Performance, Runtime Mechanism to Partition Shared Caches \\}
+
+\author{\IEEEauthorblockN{Hari Vikinesh}25m1229@iitb.ac.in\\
+\textit{Indian Institutive of Technology, Bombay} \\
+}
+
+\maketitle
+
+\section{Introduction}
+
+This paper investigates the problem of partitioning a shared cache between multiple concurrently executing applications. The commonly used LRU policy implicitly partitions a shared cache on
+a demand basis, giving more cache resources to the application that has a high demand and fewer cache resources to the application that has a low demand. However , a higher demand for cache
+resources does not always correlate with a higher performance from additional cache resources. It is beneficial for performance to invest cache resources in the application that benefits more from
+the cache resources rather than in the application that has more demand for the cache resources.
+This paper proposes utility-based cache partitioning (UCP) \cite{ucp}, a low-overhead, runtime mechanism that partitions a shared cache between multiple applications depending on the reduction in cache
+misses that each application is likely to obtain for a given amount of cache resources. The proposed mechanism monitors each application at runtime using a novel, cost-effective, hardware circuit
+that requires less than 2kB of storage. The information collected by the monitoring circuits is used by a partitioning algorithm to decide the amount of cache resources allocated to each application.
+
+The major contribution of this paper is as follows.
+
+1. Utility Monitor (UMON) circuit that tracks the utility information of the application executing on each core.
+2. Partitioning Algorithm uses the information collected by the UMON to decide the number of ways to allocate to each core.
+
+\section{Proposal}
+
+UCP uses UMON and the partitioning algorithm to allocate the number of ways that is required for each application. For this UMON needs to track the 
+number of misses for all possible number of ways. The UMON circuit tracks the utility of each way usian an Auxiliary Tag Directory (ATD) and hit counters.
+For an N-way set associative cache N counters are required per set to record hit/miss count. This substantially increases the hardware overhead as we need 
+to add counters in each way of all the sets. So, UMON implementation with Dynamic Set sampling (DSS) is proposed. The idea of DSS is to choose a few sampled 
+sets from the UMON-global in such a way that improves performance.
+
+From the UMON implementation, the partitioning algorithm uses the utility values from the DSS to allocate ways. Two algorithms that are proposed to solve this 
+problem are Greedy Algorithm and The Lookahead Algorithm. The Greedy algorithm iteratively assigns a cache block each application where the utilization is 
+maximum. Whereas the Lookahead algorithm uses the marginal utility of not only the immediate block but for all the blocks. 
+
+\section{Key Takeaways}
+
+\begin{itemize}
+  \item Each application do not utilize all the ways of the set, while some other application requires most of them.
+  \item The number of lines in each set for which utility information obtained for a given application is also dependent on the other application.
+\end{itemize}
+
+\section{Strengths}
+
+\begin{itemize}
+  \item UCP outperforms LRU on dual-core system by up to 23\% and on average 11\%, while requiring less than 1\% storage overhead.
+  \item Multiple applications running on the CMP can affect each others utility, but UMON is independent of this effect.
+  \item Dynamic partitioning can adapt to the time-varying phase behavior of the competing applications.
+\end{itemize}
+
+\section{Questions}
+
+\begin{itemize}
+  \item Is global-way partitioning is the only effective solution for cache partitioning. For a given application
+  it is possible that it only uses certain sets itself regardless of the ways.
+  \item How UCP will hold up compared to some other replacement algorithms.
+\end{itemize}
+
+\section{Weaknesses}
+
+\subsection{Idea}
+
+Region based partitioning can be much more effective (explained in the next section) if the application targets only specific sets of the LLC.
+
+\subsection{Methodology}
+
+The proposal is evaluated in SPEC benchmarks, the question on performance of irregular memory pattern workloads such as GAP is still unanswered.
+
+\subsection{Unanswered Questions}
+
+The authors have not mentioned if the cache is an sliced LLC i.e., physically partitioned or not. It may not impact the results as their UMON is 
+outside the LLC.
+
+\section{Extension}
+
+Region-based partitioning is to exploit application behavior that is mapping to specific sets in the LLC. To do this, we need additional sampled 
+sets based on regions, additional counters to track the utility. With this additional overhead finer cache partitioning can be computed which should 
+also improve performance.
+
+\bibliographystyle{IEEEtran}
+% argument is your BibTeX string definitions and bibliography database(s)
+%\bibliography{IEEEabrv,../bib/paper}
+\bibliography{references}
+% \section
+
+\end{document}
+
