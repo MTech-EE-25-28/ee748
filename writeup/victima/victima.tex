@@ -1,0 +1,121 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+% The preceding line is only needed to identify funding in the first footnote. If that is unneeded, please comment it out.
+%Template version as of 6/27/2024
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+\begin{filecontents*}{references.bib}
+@inproceedings{victima,
+author = {Kanellopoulos, Konstantinos and Nam, Hong Chul and Bostanci, Nisa and Bera, Rahul and Sadrosadati, Mohammad and Kumar, Rakesh and Bartolini, Davide Basilio and Mutlu, Onur},
+title = {Victima: Drastically Increasing Address Translation Reach by Leveraging Underutilized Cache Resources},
+year = {2023},
+isbn = {9798400703294},
+publisher = {Association for Computing Machinery},
+address = {New York, NY, USA},
+url = {https://doi.org/10.1145/3613424.3614276},
+doi = {10.1145/3613424.3614276},
+booktitle = {Proceedings of the 56th Annual IEEE/ACM International Symposium on Microarchitecture},
+pages = {1178–1195},
+numpages = {18},
+keywords = {Address Translation, Cache, Memory Hierarchy, Memory Systems, Microarchitecture, TLB, Virtual Memory, Virtualization},
+location = {Toronto, ON, Canada},
+series = {MICRO '23}}
+\end{filecontents*}
+
+\begin{document}
+
+\title{Victima: Drastically Increasing Address Translation Reach by Leveraging Underutilized Cache Resources\\}
+
+\author{\IEEEauthorblockN{Hari Vikinesh}25m1229@iitb.ac.in\\
+\textit{Indian Institutive of Technology, Bombay} \\
+}
+
+\maketitle
+
+\section{Introduction}
+
+Modern data-intensive workloads frequently suffer from high L2 TLB miss rates, causing expensive page table walks (PTWs). Increasing TLB size can reduce
+these misses, but large TLBs incur significant area, power, and access-latency overheads. Software-managed TLBs also require OS support and contiguous memory
+allocations.
+
+Victima \cite{victima} addresses this problem by using underutilized L2 cache capacity to store TLB entries. It provides a low-latency, high-capacity backup for the L2
+TLB while remaining transparent to software.
+
+\begin{itemize}
+    \item Repurposes unused L2 cache blocks to store TLB entries.
+    \item Introduces a Page Table Walk Cost Predictor (PTW-CP) to identify costly translations.
+    \item Introduces a TLB-aware cache replacement policy to preserve useful TLB entries.
+\end{itemize}
+
+\section{Proposal}
+
+Victima stores clusters of TLB entries in L2 cache blocks. On an L2 TLB miss, the PTW-CP predicts whether the corresponding translation is costly and likely
+to be reused. If so, the PTEs fetched during the page table walk are stored as a TLB block in the L2 cache.
+
+Similarly, when a TLB entry is evicted, Victima can perform a background page table walk and store the resulting translation in the L2 cache. A TLB-aware
+SRRIP replacement policy gives higher priority to TLB blocks when translation pressure is high.
+
+Thus, a future access can obtain the translation directly from the L2 cache instead of performing another page table walk.
+
+\section{Key Takeaways}
+
+\begin{itemize}
+    \item Cache capacity can be repurposed to increase TLB translation reach.
+    \item The key insight is that data-intensive workloads often underutilize large L2 caches.
+    \item Selectively caching only costly TLB entries avoids excessive interference with application data.
+    \item Reducing PTWs is especially beneficial in virtualized systems, where nested page walks are expensive.
+    \item Translation caching can be integrated into the existing memory hierarchy without requiring software changes.
+\end{itemize}
+
+\section{Strengths}
+
+\begin{itemize}
+    \item \textbf{Software transparent:} No application or OS modifications are required.
+    \item \textbf{Low hardware overhead:} The reported area and power overheads are only 0.04\% and 0.08\%, respectively.
+    \item \textbf{Effective in virtualization:} Victima substantially reduces both guest and host PTWs.
+    \item \textbf{Good cache utilization:} The paper observes that about 92\% of L2 cache blocks experience no reuse in the evaluated workloads, providing
+      an opportunity to store TLB entries.
+    \item \textbf{Large translation reach:} Victima achieves performance comparable to an optimistic 128K-entry L2 TLB without implementing such a large TLB.
+\end{itemize}
+
+\section{Weaknesses}
+
+\subsection{Idea}
+
+\begin{itemize}
+    \item Storing TLB entries in the cache can reduce capacity available for application data and potentially increase cache misses.
+    \item The benefit depends on the accuracy of the PTW cost predictor and the reuse of cached TLB entries.
+    \item Additional metadata and mechanisms are required to distinguish TLB blocks from normal cache blocks.
+\end{itemize}
+
+\subsection{Methodology}
+
+The paper focuses primarily on data-intensive workloads, leaving the behavior of more general-purpose workloads less explored.
+
+\subsection{Unanswered Questions}
+
+\begin{itemize}
+    \item How does Victima behave when L2 cache utilization is already high?
+    \item How does Victima scale with different cache sizes, associativities, and replacement policies?
+\end{itemize}
+
+\section{Extension}
+
+\begin{itemize}
+    \item Dynamically adjust the amount of cache capacity allocated to TLB blocks based on cache and translation pressure.
+    \item Develop a cache-aware PTW predictor that jointly considers cache reuse and translation cost.
+\end{itemize}
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}
+
