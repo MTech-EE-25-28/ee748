@@ -1,0 +1,29 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+\input{preamble}
+\usepackage{bibunits}
+\defaultbibliographystyle{IEEEtran}
+
+% Flag read by each paper file: skip its own preamble/bibliography.
+\def\combined{1}
+% Add each writeup as <name>/<name>.tex
+\newcommand{\paper}[1]{%
+  \clearpage\setcounter{section}{0}%
+  \begin{bibunit}\input{#1/#1}\end{bibunit}}
+
+% IEEEtran only typesets \maketitle once, so use a plain per-paper heading.
+\makeatletter
+\renewcommand{\maketitle}{%
+  \twocolumn[{\begin{center}
+    {\LARGE\bfseries\@title\par}\vspace{1em}
+    {\large\@author\par}
+  \end{center}\vspace{1em}}]}
+\makeatother
+\renewcommand{\IEEEauthorblockN}[1]{#1\\}
+
+\begin{document}
+
+\paper{pluto}
+\paper{bitfusion}
+
+\end{document}
