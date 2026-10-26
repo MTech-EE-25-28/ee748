@@ -14,60 +14,83 @@
 
 \section{Introduction}
 
-One or two paragraph - problem it solves and its contribution in bullet points \cite{bitfusion}.
+Deep neural networks (DNNs) require substantial computation, particularly multiply-accumulate (MAC) operations.
+However, different networks and layers can use different numerical precisions while maintaining acceptable accuracy.
+Fixed-width accelerators cannot fully exploit these opportunities.
 
+This paper proposes Bit Fusion, a bit-level dynamically composable architecture that combines small computational
+units to support different operand bitwidths. It improves hardware utilization by adapting computation resources
+to the precision required by the workload \cite{bitfusion}.
+
+The main contributions are:
 \begin{enumerate}
-  \item contribution
-  \item contribution
+    \item A dynamically composable architecture that supports variable-precision multiplication.
+    \item BitBricks, small computational units that combine into larger processing elements.
+    \item An instruction set and dataflow architecture for configuring hardware according to operand precision.
 \end{enumerate}
 
 \section{Proposal}
 
-Explain the core idea of the paper in one or two paragraphs
+Bit Fusion uses BitBricks, each supporting a small 2-bit multiplication. Multiple BitBricks can be fused to implement
+wider multiplications. Lower-precision operations use fewer resources per operation, allowing more operations to
+execute in parallel.
+
+The architecture uses Fused-PEs arranged in a two-dimensional systolic array. It supports different input and
+weight bitwidths and adjusts the allocation of computational resources accordingly. Input, output, and weight
+buffers store data at the required precision, reducing unnecessary storage and data movement.
+
+The Fusion-ISA provides instructions to configure the fusion of BitBricks. The configuration remains fixed within
+an instruction block, allowing the hardware to execute operations using the selected precision.
 
 \section{Key Takeaways}
 
-List of the key-takeaways that are found in conceptual terms.
-
 \begin{enumerate}
-  \item 
-  \item 
+    \item Bit-level composition enables hardware resources to adapt to different operand bitwidths.
+    \item Lower precision can improve throughput by allowing more operations to execute concurrently.
+    \item Precision-aware storage and data movement can reduce buffer requirements and energy consumption.
 \end{enumerate}
 
 \section{Strengths}
 
-Main strengths of the paper in one or two paragraph or as a list.
-
 \begin{enumerate}
-  \item 
-  \item 
+    \item Supports variable-precision computation without requiring a separate fixed-width accelerator for each precision.
+    \item Improves hardware utilization by allocating computational resources according to operand bitwidth.
+    \item Supports mixed input and weight precisions, providing flexibility across DNN workloads.
+    \item Evaluates both feedforward and recurrent DNNs, demonstrating applicability beyond a single network type.
 \end{enumerate}
 
 \section{Questions}
 
-List the unclear questions that are not clearly mentioned in the paper. About implementation mechanisms, assumption. 
+\begin{enumerate}
+    \item What are the area, delay, and energy overheads of the fusion multiplexers and interconnect?
+    \item How much time and energy are required to reconfigure the processing elements between instruction blocks?
+    \item How does performance change when the required precision varies within a layer?
+    \item How sensitive are the results to quantization accuracy and the selected bitwidths?
+\end{enumerate}
 
 \section{Weaknesses}
 
-Main weakness of the paper in one or two paragraph or as a list.
-
 \subsection{Idea}
 
-Weakness in the idea?
-
-\subsection{Methodology}
-
-Issues with evaluation Methodology, simulation setup, experimental assumptions, benchmark choices, etc, 
+\begin{enumerate}
+    \item The architecture's instruction-block configuration does not directly explore changing precision within a layer.
+\end{enumerate}
 
 \subsection{Unanswered Questions}
 
-If not found write "Not Found"
-
-This section to write unanswered questions on the conceptual level. Some parameters they didn't explain. etc.
+\begin{enumerate}
+    \item What is the optimal balance between BitBrick size, fusion flexibility, and interconnect complexity?
+    \item How well do the reported gains generalize to newer DNN architectures and workloads?
+\end{enumerate}
 
 \section{Extension}
 
-How the proposed idea can be extended?
+\begin{enumerate}
+    \item \textit{Fine-grained precision adaptation:} Explore changing precision within a layer or across groups of
+    operations to improve utilization when precision requirements vary.
+    \item \textit{Fusion-aware mapping:} Develop compiler and scheduling techniques that jointly optimize bitwidth,
+    data reuse, and processing-element allocation.
+\end{enumerate}
 
 \ifdefined\combined
 \putbib[references]
