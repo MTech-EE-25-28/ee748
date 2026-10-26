@@ -14,60 +14,96 @@
 
 \section{Introduction}
 
-One or two paragraph - problem it solves and its contribution in bullet points \cite{pluto}.
+The increasing gap between processor and memory performance makes data movement a major bottleneck.
+Processing-in-Memory (PIM) and Processing-near-Memory (PnM) reduce this overhead, but many existing
+designs primarily support simple operations, limiting support for complex functions.
 
+This paper proposes pLUTo, a lookup-table-based architecture that enables massively parallel computation
+inside DRAM. It stores precomputed function results in DRAM and exploits subarray-level parallelism to
+perform lookup queries. The paper explores three implementations with different area, throughput, and
+energy trade-offs \cite{pluto}.
+
+The main contributions are:
 \begin{enumerate}
-  \item contribution
-  \item contribution
+    \item A DRAM-based lookup mechanism for supporting complex computations.
+    \item Three designs: pLUTo-BSA, pLUTo-GSA, and pLUTo-GMC, with different hardware trade-offs.
+    \item ISA extensions, library routines, compiler support, and a modified memory controller.
 \end{enumerate}
 
 \section{Proposal}
 
-Explain the core idea of the paper in one or two paragraphs
+pLUTo represents a computation as a lookup table (LUT). For a function $f(x)$, the table stores the
+corresponding output for each supported input. Instead of transferring the table to the processor,
+pLUTo places it in a specially configured DRAM subarray and uses DRAM's internal row-activation and
+sensing mechanisms to identify the matching entry.
+
+The design introduces modified DRAM circuitry and a controller that translates pLUTo instructions into
+DRAM commands. pLUTo-BSA uses an additional flip-flop buffer, pLUTo-GSA uses gated sense amplifiers
+but requires LUT reloading after destructive row activations, and pLUTo-GMC adds transistors to DRAM
+cells to avoid unnecessary charge movement and improve lookup efficiency.
 
 \section{Key Takeaways}
 
-List of the key-takeaways that are found in conceptual terms.
-
 \begin{enumerate}
-  \item 
-  \item 
+    \item LUTs can replace dedicated computation hardware for functions with manageable input domains.
+    \item DRAM row activation, sense amplifiers, and additional matching circuitry enable in-memory lookup.
+    \item Performance and energy depend on row activations, precharge operations, LUT reloading, and
+    the number of participating subarrays.
 \end{enumerate}
 
 \section{Strengths}
 
-Main strengths of the paper in one or two paragraph or as a list.
-
 \begin{enumerate}
-  \item 
-  \item 
+    \item A general approach to supporting complex functions without dedicated hardware for each function.
+    \item Exploits DRAM's internal parallelism to reduce data transfers to the CPU or accelerator.
+    \item Complements other PIM designs by targeting lookup-based operations while other architectures
+    handle arithmetic or more general computations.
 \end{enumerate}
 
 \section{Questions}
 
-List the unclear questions that are not clearly mentioned in the paper. About implementation mechanisms, assumption. 
+\begin{enumerate}
+    \item How does performance scale when a LUT exceeds the capacity of a single subarray?
+    \item How significant are LUT generation and loading costs, and how much reuse is needed to amortize them?
+    \item How many concurrent queries can execute, and how do DRAM timing constraints such as
+    $t_{\mathrm{FAW}}$ limit parallelism?
+    \item How are pLUTo requests scheduled alongside conventional memory requests?
+    \item How are operands placed and aligned, particularly for dynamically allocated data?
+    \item How are signed values, floating-point values, rounding, and overflow handled?
+\end{enumerate}
 
 \section{Weaknesses}
 
-Main weakness of the paper in one or two paragraph or as a list.
-
 \subsection{Idea}
 
-Weakness in the idea?
-
-\subsection{Methodology}
-
-Issues with evaluation Methodology, simulation setup, experimental assumptions, benchmark choices, etc, 
+\begin{enumerate}
+    \item Large LUTs are difficult to support efficiently. Distributing a query across multiple subarrays
+    increases energy consumption.
+    \item The benefits depend on manageable input domains and sufficient LUT reuse. Large input spaces
+    or frequently changing functions may reduce efficiency.
+    \item The paper requires ISA and software-stack support. An alternative interface using memory-mapped
+    I/O could potentially avoid ISA extensions, but would still require controller and DRAM support to
+    recognize and execute lookup requests.
+\end{enumerate}
 
 \subsection{Unanswered Questions}
 
-If not found write "Not Found"
-
-This section to write unanswered questions on the conceptual level. Some parameters they didn't explain. etc.
+\begin{enumerate}
+    \item What LUT reuse count makes pLUTo more efficient than CPU, GPU, or other accelerator execution,
+    including initialization costs?
+    \item How does pLUTo perform under concurrent requests from multiple applications competing for
+    subarrays and memory-controller resources?
+\end{enumerate}
 
 \section{Extension}
 
-How the proposed idea can be extended?
+\begin{enumerate}
+    \item \textit{Hybrid LUT and arithmetic execution:} Combine pLUTo with arithmetic-oriented PIM
+    architectures, assigning lookup-friendly functions to pLUTo and arithmetic operations to other units.
+    \item \textit{Approximate and compressed LUTs:} Explore compressed or approximate representations
+    to reduce storage requirements and support larger effective input domains without losing the
+    performance and energy benefits.
+\end{enumerate}
 
 \ifdefined\combined
 \putbib[references]
@@ -77,3 +113,4 @@ How the proposed idea can be extended?
 
 \end{document}
 \fi
+
