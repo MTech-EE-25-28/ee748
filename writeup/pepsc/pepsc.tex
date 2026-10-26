@@ -1,0 +1,90 @@
+\documentclass[conference]{IEEEtran}
+\IEEEoverridecommandlockouts
+
+\usepackage{cite}
+\usepackage{amsmath,amssymb,amsfonts}
+\usepackage{algorithmic}
+\usepackage{graphicx}
+\usepackage{textcomp}
+\usepackage{xcolor}
+\def\BibTeX{{\rm B\kern-.05em{\sc i\kern-.025em b}\kern-.08em
+    T\kern-.1667em\lower.7ex\hbox{E}\kern-.125emX}}
+
+\begin{filecontents*}{references.bib}
+@INPROCEEDINGS{pepsc,
+  author={Dasika, Ganesh and Sethia, Ankit and Mudge, Trevor and Mahlke, Scott},
+  booktitle={2011 International Conference on Parallel Architectures and Compilation Techniques}, 
+  title={PEPSC: A Power-Efficient Processor for Scientific Computing}, 
+  year={2011},
+  volume={},
+  number={},
+  pages={101-110},
+  keywords={Prefetching;Graphics processing unit;Benchmark testing;Computer architecture;Pipelines;Hardware;Low power;SIMD;GPGPU;Throughput computing;Scientific computing},
+  doi={10.1109/PACT.2011.16}}
+\end{filecontents*}
+
+\begin{document}
+
+\title{PEPSC: A Power-Efficient Processor for Scientific Computing \\}
+
+\author{\IEEEauthorblockN{Hari Vikinesh}\\
+\IEEEauthorblockA{25m1229@iitb.ac.in\\
+Indian Institute of Technology Bombay}
+}
+
+\maketitle
+
+\section{Introduction}
+
+GPUs offer high peak throughput, but scientific workloads often underuse it because of dependency stalls, memory latency, and control divergence.
+Their power draw also limits scaling. PEPSC, a programmable SIMD processor for scientific computing, reporting a projected 120 GFLOP/s at 2.1 W 
+in 45-nm technology \cite{pepsc}. Its contributions combine a chained SIMD floating-point datapath with prefetching, divergence handling, and fast reductions.
+
+\section{Proposal}
+
+PEPSC uses 32 SIMD lanes, each with up to five chained floating-point operations. Forwarding intermediate, unnormalized results cuts register-file 
+traffic and dependency latency. Separate units can execute complementary branch predicates concurrently (“divergence folding”), while an adder tree 
+accelerates reductions. A dynamic-degree prefetcher adjusts per-stream lookahead; scalar execution, address generation, and special-function support complete the design.
+
+\section{Key Takeaways}
+
+\begin{enumerate}
+  \item Datapath width and operation depth should match workload behavior; more lanes alone do not guarantee efficiency.
+  \item Jointly addressing bottlenecks helps, but specialization depends on regular parallelism and compiler support.
+\end{enumerate}
+
+\section{Strengths}
+
+It exploits GPU underutilization to specific hardware responses, evaluate them both separately and together, and report power breakdowns and per-benchmark variation. 
+They also consider adapting the techniques to existing GPUs.
+
+\section{Questions}
+
+How much compiler analysis is needed to identify operation chains and complementary predicates? What are the area, timing, and energy costs of the added 
+routing and register-file ports?
+
+\section{Weaknesses}
+
+The headline efficiency is estimated, not measured on silicon, and applies to a narrow target domain; it does not establish general superiority to CPUs or GPUs.
+
+\subsection{Idea}
+
+Deep chains and branch folding suit regular, floating-point-heavy code; irregular control flow, short chains, or integer work may leave hardware idle. 
+The flexibility cost is not measured on a broader workload mix.
+
+\subsection{Methodology}
+
+The evaluation are carried out majorly based on floating-point heavy benchmarks, if the evaluation on mixed workload the performance might get impacted.
+
+\subsection{Unanswered Questions}
+
+End-to-end energy, multicore scaling, irregular or mixed-precision workloads, and compiler impact on portability remain unestablished.
+
+\section{Extension}
+
+The idea can be extended with DVFS and phase-aware execution to improve the performance of the architecture.
+
+\bibliographystyle{IEEEtran}
+\bibliography{references}
+
+\end{document}
