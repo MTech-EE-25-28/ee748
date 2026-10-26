@@ -9,3 +9,5 @@
 *.blg
 papers
 submission/
+!writeup/presentations/references.bib
+
