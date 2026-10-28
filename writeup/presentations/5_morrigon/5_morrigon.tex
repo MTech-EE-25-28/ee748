@@ -1,0 +1,94 @@
+\ifdefined\combined\else
+\documentclass[conference]{../IEEEtran}
+\IEEEoverridecommandlockouts
+\input{../preamble}
+\begin{document}
+\fi
+
+\title{Morrigan: A Composite Instruction TLB Prefetcher}
+\author{\IEEEauthorblockN{Hari Vikinesh}25m1229@iitb.ac.in\\
+\textit{Indian Institute of Technology, Bombay}
+}
+
+\maketitle
+\section{Introduction}
+
+Modern server applications have large instruction footprints due to complex software stacks and large binaries.
+This increases instruction TLB (iTLB) misses, leading to expensive page walks and pipeline stalls. Existing
+TLB prefetchers primarily target data accesses and are ineffective at predicting instruction TLB misses.
+
+This paper proposes Morrigan, a composite instruction TLB prefetcher that predicts future instruction address
+translations using access patterns and spatial locality \cite{morrigan}.
+
+The main contributions are:
+\begin{enumerate}
+    \item A composite prefetcher combining Markov-based prediction and sequential prefetching.
+    \item A frequency-based replacement policy that improves the selection of useful prefetch candidates.
+\end{enumerate}
+
+\section{Proposal}
+
+Morrigan targets instruction misses in the second-level TLB (iSTLB). It consists of two complementary engines.
+
+\begin{enumerate}
+    \item \textit{Irregular Instruction TLB Prefetcher (IRIP):} Uses an ensemble of table-based Markov
+    prefetchers to learn variable-length chains from previous iSTLB misses. It predicts irregular access
+    patterns and uses a frequency-based replacement policy to retain useful prediction state.
+    
+    \item \textit{Small Delta Prefetcher (SDP):} Performs sequential prefetching when IRIP cannot generate
+    a request. It captures nearby instruction pages that may be accessed next.
+\end{enumerate}
+
+Both engines exploit page-table locality to prefetch neighboring page-table entries efficiently.
+
+\section{Key Takeaways}
+
+\begin{enumerate}
+    \item Instruction TLB misses exhibit skewed access frequency, allowing a relatively small set of hot
+    instruction pages to account for many misses.
+    \item Markov prediction handles irregular patterns, while sequential prefetching covers simpler patterns.
+    \item Frequency-based replacement is more effective than recency-based selection for managing prediction state.
+\end{enumerate}
+
+\section{Strengths}
+
+\begin{enumerate}
+    \item Combines irregular and sequential prediction to improve coverage across different access patterns.
+    \item Reduces expensive demand page walks and the associated instruction pipeline stalls.
+    \item Across 45 industrial server workloads, achieves a geometric mean speedup of 7.6\% and reduces
+    memory references caused by demand instruction page walks by 69\%.
+\end{enumerate}
+
+\section{Questions}
+
+\begin{enumerate}
+    \item How does prefetch accuracy change when multiple applications compete for shared TLB resources?
+    \item How should prefetched translations be prioritized against demand translations and data TLB requests?
+\end{enumerate}
+
+\section{Weaknesses}
+
+\subsection{Idea}
+
+\begin{enumerate}
+    \item Instruction and data translations compete for shared STLB resources, so instruction prefetching may
+    affect data translation performance.
+\end{enumerate}
+
+\section{Extension}
+
+\begin{enumerate}
+    \item \textit{Adaptive prefetching:} Dynamically adjust the number and distance of prefetches based on
+    accuracy, timeliness, and current page-walk pressure.
+    \item \textit{Instruction and data TLB coordination:} Coordinate prefetching with shared STLB capacity
+    management to reduce interference with data translations.
+\end{enumerate}
+
+\ifdefined\combined
+\putbib[references]
+\else
+\bibliographystyle{IEEEtran}
+\bibliography{../references}
+
+\end{document}
+\fi

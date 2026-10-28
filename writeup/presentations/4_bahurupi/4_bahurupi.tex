@@ -1,0 +1,107 @@
+\ifdefined\combined\else
+\documentclass[conference]{../IEEEtran}
+\IEEEoverridecommandlockouts
+\input{../preamble}
+\begin{document}
+\fi
+
+\title{Bahurupi: A polymorphic heterogeneous multi-core architecture}
+\author{\IEEEauthorblockN{Hari Vikinesh}25m1229@iitb.ac.in\\
+\textit{Indian Institute of Technology, Bombay}
+}
+
+\maketitle
+
+\section{Introduction}
+
+Modern processors must support both thread-level parallelism (TLP) and instruction-level parallelism (ILP).
+Simple cores efficiently execute multiple independent threads but struggle to accelerate sequential code.
+Conversely, wide superscalar processors exploit more ILP but require greater hardware resources and energy.
+
+This paper proposes Bahurupi, a polymorphic heterogeneous multi-core architecture that dynamically combines
+simple cores to accelerate sequential applications. It aims to achieve the performance of wider out-of-order
+processors while retaining the flexibility of a homogeneous multi-core system \cite{bahurupi}.
+
+The main contributions are:
+\begin{enumerate}
+    \item A reconfigurable architecture that dynamically combines 2-way out-of-order cores into larger coalitions.
+    \item A distributed execution model that exploits ILP across multiple basic blocks.
+    \item A hardware-software cooperative approach using compiler-generated sentinel instructions and shared
+    register resources.
+\end{enumerate}
+
+\section{Proposal}
+
+Bahurupi consists of multiple simple 2-way out-of-order cores. In normal mode, these cores execute independent
+threads to exploit TLP. When a sequential application requires more execution resources, two or four cores can
+form a coalition that behaves like a virtual 4-way or 8-way processor, respectively.
+
+The compiler divides programs into basic blocks and inserts sentinel instructions containing live-in and
+live-out register information. These instructions help the hardware identify dependencies between blocks,
+allowing different cores to execute independent blocks in parallel.
+
+A shared global register file and coalition bus communicate register values between cores. A global program
+counter coordinates basic-block fetching, while a ticket-based mechanism preserves in-order commitment.
+The L1 instruction and data caches are reconfigured between private and shared modes when cores join or
+leave a coalition.
+
+\section{Key Takeaways}
+
+\begin{enumerate}
+    \item Bahurupi dynamically trades TLP for ILP according to workload requirements.
+    \item Executing independent basic blocks on different cores exposes parallelism beyond a single block.
+\end{enumerate}
+
+\section{Strengths}
+
+\begin{enumerate}
+    \item Reuses simple cores to provide performance comparable to wider superscalar processors.
+    \item Can dynamically adapt the number of participating cores to workload requirements.
+    \item The evaluation reports up to 5.61$\times$ speedup over a baseline 2-way core for embedded workloads.
+\end{enumerate}
+
+\section{Questions}
+
+\begin{enumerate}
+    \item How effectively can a runtime scheduler select the number of cores to combine for each workload?
+    \item How much performance is lost due to in-order commitment and synchronization between basic blocks?
+    \item How do branch mispredictions and memory-ordering violations affect execution across a coalition?
+\end{enumerate}
+
+\section{Weaknesses}
+
+\subsection{Idea}
+
+\begin{enumerate}
+    \item Shared register communication, synchronization, and in-order commitment can introduce stalls.
+\end{enumerate}
+
+\subsection{Methodology}
+
+\begin{enumerate}
+    \item The multiprogrammed evaluation uses an oracle scheduler that selects favorable configurations.
+    A practical runtime scheduling algorithm is left for future work.
+\end{enumerate}
+
+\subsection{Unanswered Questions}
+
+\begin{enumerate}
+    \item What runtime scheduling policy can efficiently decide when to form or dissolve a coalition?
+    \item How does coalition formation affect fairness and performance when applications compete for cores?
+\end{enumerate}
+
+\section{Extension}
+
+\begin{enumerate}
+    \item \textit{Runtime coalition selection:} Develop a scheduler that estimates available ILP, communication
+    overhead, and workload urgency to select the optimal coalition size dynamically.
+\end{enumerate}
+
+\ifdefined\combined
+\putbib[references]
+\else
+\bibliographystyle{IEEEtran}
+\bibliography{../references}
+
+\end{document}
+\fi
