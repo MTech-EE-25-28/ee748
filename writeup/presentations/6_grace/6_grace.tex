@@ -1,0 +1,63 @@
+\ifdefined\combined\else
+\documentclass[conference]{../IEEEtran}
+\IEEEoverridecommandlockouts
+\input{../preamble}
+\begin{document}
+\fi
+
+\title{Data-Aware Cache Management for Graph Analytics}
+\author{\IEEEauthorblockN{Hari Vikinesh}25m1229@iitb.ac.in\\
+\textit{Indian Institute of Technology, Bombay}
+}
+
+\maketitle
+
+\section{Introduction}
+Graph analytics workloads exhibit highly irregular memory access patterns, leading to frequent cache misses and expensive DRAM accesses. Conventional cache management policies are unaware of the different locality requirements of graph data types. The paper identifies that edge data poorly utilizes L2 and LLC caches, whereas vertex property data benefits significantly from them.
+
+\section{Proposal}
+The paper proposes GRACE (Graph data-aware Cache management) \cite{grace}, which identifies edge data using an additional bit in the page-table permission field. On an L1 data-cache miss, edge data bypasses L2 and LLC and is fetched directly from DRAM, while non-edge data follows the conventional cache hierarchy. This frees cache capacity for property data and avoids unnecessary L2 and LLC tag lookups. GRACE++ augments GRACE with degree-based vertex reordering (DBG).
+
+\section{Key Takeaways}
+\begin{itemize}
+    \item Edge data has limited reuse at L2 and LLC, while property data benefits from these cache levels.
+    \item GRACE improves cache utilization by bypassing edge data rather than changing the replacement policy.
+    \item GRACE can complement existing policies such as LRU and DRRIP.
+    \item GRACE++ combines data-aware bypassing with degree-based vertex reordering.
+\end{itemize}
+
+\section{Strengths}
+\begin{itemize}
+    \item Uses graph data-type awareness to address cache interference.
+    \item Reduces L2 and LLC misses while preserving the conventional path for non-edge data.
+    \item GRACE improves performance over DRRIP by 16\% on average, while GRACE++ outperforms GRASP by 8\% on average and up to 1.4$\times$ for a particular application-dataset combination.
+    \item GRACE++ reduces off-chip memory traffic by up to 27\% compared with GRASP.
+\end{itemize}
+
+\section{Questions}
+\begin{itemize}
+    \item How much overhead is introduced by modifying the OS, memory allocator, and cache tags?
+    \item How does bypassing edge data affect performance when the same data is accessed by multiple cores?
+\end{itemize}
+
+\section{Weaknesses}
+\subsection{Idea}
+The approach relies on the observation that edge data does not benefit from L2 and LLC caching. This may not hold for every graph, algorithm, or execution phase, especially when edge data has useful reuse.
+
+\subsection{Methodology}
+The paper only evaluates five GAP graph algorithms across six datasets. The reported gains may vary with other architectures, graph formats, and workloads.
+
+\subsection{Unanswered Questions}
+The paper leaves energy evaluation of the cache hierarchy and the influence of different graph storage formats for future work. The cost of OS and allocator modifications, as well as the impact on workloads with mutable graphs, is not fully quantified.
+
+\section{Extension}
+An adaptive GRACE could monitor edge-data reuse and bypass edge blocks only when their expected benefit from L2 and LLC residency is low. Further extensions could evaluate dynamic graph workloads, coordinate bypassing with prefetchers and replacement policies.
+
+\ifdefined\combined
+\putbib[references]
+\else
+\bibliographystyle{IEEEtran}
+\bibliography{../references}
+
+\end{document}
+\fi
