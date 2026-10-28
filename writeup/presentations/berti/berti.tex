@@ -1,0 +1,89 @@
+\ifdefined\combined\else
+\documentclass[conference]{../IEEEtran}
+\IEEEoverridecommandlockouts
+% The preceding line is only needed to identify funding in the first footnote. If that is unneeded, please comment it out.
+%Template version as of 6/27/2024
+
+\input{../preamble}
+\begin{document}
+\fi
+
+\title{Berti: an Accurate Local-Delta Data Prefetcher}
+\author{\IEEEauthorblockN{Hari Vikinesh}25m1229@iitb.ac.in\\
+\textit{Indian Institute of Technology, Bombay}
+}
+
+\maketitle
+
+\section{Introduction}
+
+Modern processors rely on data prefetching to hide the large latency of the memory hierarchy. However, aggressive prefetchers can generate
+many inaccurate or late prefetches, wasting cache capacity, MSHRs, memory bandwidth, and energy. Existing approaches like stride-based 
+prefetcher work well for regular access patterns but struggle with irregular patterns, especially when different instructions exhibit
+different memory behaviors. Also, the latency of a memory request is highly variable because of cache/MSHR contention, DRAM bank and row-
+buffers conflicts, and other memory-system effects. Berti \cite{berti} identifies that a good prefetcher needs to learn instruction's behavior and issue 
+a timely prefetch request.
+
+\section{Proposal}
+
+Berti is an L1 data-cache prefetcher based on per-instruction local deltas. It maintains a History Table containing recent cache-line 
+addresses and timestamps for memory accesses. When a demand miss or a hit on a prefetched line occurs, Berti uses the measured fetch latency 
+to determine which previous accesses could have generated a timely prefetch for the current address. The resulting deltas are accumulated in 
+a Table of Deltas on a per-IP basis.
+
+Berti periodically calculates the coverage of each delta. High-coverage deltas (\textgreater 65\%) are classified for L1D prefetching, medium-coverage deltas
+(35-65\%) are directed to L2, and low-coverage deltas are not prefetched. This makes the predictor selective and reduces unnecessary memory 
+traffic. Berti also considers L1D MSHR occupancy before deciding whether a high-confidence request should reach L1D or only L2.
+
+The complete predictor requires only 2.55 KB of storage per core, including the History Table, Table of Deltas, MSHR timestamps, and L1D latency 
+information.
+
+\section{Key Takeaways}
+
+\begin{itemize}
+  \item A stride is not always the best representation of memory behavior.
+  \item Prefetch timeliness is as important as address accuracy.
+  \item Memory latency should be treated as variable instead of a fixed constant.
+  \item Coverage can serve as a confidence mechanism to prefetch useful addresses.
+\end{itemize}
+
+\section{Strengths}
+
+\begin{itemize}
+  \item High accuracy: Per-IP local delta learning and confidence-based filtering significantly reduce useless prefetches.
+  \item Timeliness awareness: Berti explicitly learns which accesses provide sufficient lead time to hide memory latency.
+  \item Irregular accesses: Local deltas can capture patterns that conventional stride predictors cannot.
+  \item Changing Latency: As latency is measured dynamically, Berti can learn suitable deltas even when memory response time varies.
+  \item Low Hardware overhead: Berti uses 2.55 KB of storage which is significantly less compared to other prefetchers.
+  \item Flexible Cache Placement: Confidence allows Berti to distinguish between L1D, L2 and no-prefetch decisions rather than treating every
+    prefetch equally.
+\end{itemize}
+
+\section{Weaknesses}
+
+\begin{itemize}
+  \item Limited IP Tracking: The Table of Delta has only 16 entries. For a server workload, there will be many IPs which will be generating 
+    memory access patterns.
+  \item Berti drops a speculative prefetch when its translation is not present in the STLB. The paper does not explore design space on this point.
+  \item Berti depends on having enough repeated observations for coverage to make a useful prefetch. Analysis on Training speed and confidence could be explored further.
+  \item This paper shows that global behavior can sometimes outperform local behavior. CactuBSSN is an example where many interleaved instructions make Berti's per-IP
+    approach less effective.
+\end{itemize}
+
+\section{Future Work}
+
+A natural extension would be building a hybrid local-global prefetcher that dynamically chooses between local and global deltas depending on the worload behavior. The 
+predictor could also dynamically resize or allocate Table-of-Deltas entries according to the number of active memory-producing IPs. The threshold can be dynamically updated
+based on the memory bandwidth, MSHR pressure, cache pollution, and current latency. 
+
+Another extension would be adding a small mechanism that can bin multiple IPs with similar access patterns together. So, an accurate prefetch can be issued for huge server 
+workloads accessing memory often using multiple IPs.
+
+\ifdefined\combined
+\putbib[references]
+\else
+\bibliographystyle{IEEEtran}
+\bibliography{../references}
+
+\end{document}
+\fi

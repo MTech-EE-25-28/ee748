@@ -1,0 +1,88 @@
+\ifdefined\combined\else
+\documentclass[conference]{../IEEEtran}
+\IEEEoverridecommandlockouts
+% The preceding line is only needed to identify funding in the first footnote. If that is unneeded, please comment it out.
+%Template version as of 6/27/2024
+
+\input{../preamble}
+
+\begin{document}
+\fi
+
+\title{Effective Mimicry of Belady’s MIN Policy}
+\author{\IEEEauthorblockN{Hari Vikinesh}25m1229@iitb.ac.in\\
+\textit{Indian Institute of Technology, Bombay}
+}
+
+\maketitle
+
+\section{Introduction}
+
+Cache replacement policies must decide which cache line to evict without knowing future memory accesses. Traditional policies such as LRU rely on 
+heuristics, while recent prediction-based policies such as SHiP and Hawkeye use binary classification to identify cache-friendly or cache-averse 
+lines. The paper argues that binary prediction provides insufficient ordering among cache lines and that earlier reuse-distance approaches suffered 
+from inaccurate predictions and incorrect eviction mechanisms.
+
+\begin{enumerate}
+  \item Proposes Mockingjay \cite{mockingjay}, a cache replacement policy that directly mimics Belady's MIN by predicting the future reuse distance of cache lines.
+  \item Uses multiclass prediction instead of binary cache-friendly/cache-averse classification
+  \item Uses a long history and per-set reuse distances to improve prediction accuracy.
+  \item Introduces ETA/ETR-based eviction, allowing the policy to evict the lien predicted to be reused fartheset in the future.
+\end{enumerate}
+\section{Proposal}
+
+Mockingjay consists of three main components: a Sampled Cache, Reuse Distance Predictor (RDP), and ETR counters maintained with the LLC. The Sampled 
+Cache tracks a long history of accesses for selected LLC sets and records the last access timestamp and PC signature of each line. This history is used 
+to calculate observed reuse distances.
+
+The PC-based RDP learns the expected reuse distance associated with each PC signature. Separate predictions are maintained for accesses that hit and miss 
+in the cache. The predictor is updated using temporal-difference learning so that individual outlier reuse distances do not drastically change the prediction.
+
+At insertion, the predicted reuse distance is converted into an Estimated Time Remaining (ETR). ETR decreases as the corresponding set is accessed. 
+Unlike previous ETA-based policies, Mockingjay directly orders lines according to their predicted reuse time. On a miss, it evicts the line with the largest 
+absolute ETR, representing a line predicted to be reused farthest in the future or one whose predicted reuse time has already been missed significantly.
+
+The policy also supports bypassing and prefetching. Lines predicted to have extremely long reuse distances can be bypassed, while lines expected to be 
+prefetched in the future receive a reuse-distance penalty.
+
+\section{Key Takeaways}
+
+\begin{itemize}
+  \item Belady's MIN can be approximated through prediction: knowing the exact future is unncessary if future reuse ordering can be predicted.
+  \item Per-set history matters: the paper reports reuse-distance prediction accuracy increasing from 43\% to 85\% when moving from global to per-set reuse
+    distances.
+\end{itemize}
+
+\section{Strengths}
+
+\begin{itemize}
+  \item More tolerant of prediction errors because errors only matter when they change the relative ordering of eviction candidates.
+  \item Long history enables prediction of both short and long reuse distances.
+  \item Performs well both with and without prefetching and across single- and multi-core configurations.
+  \item In the evaluated single-core, no-prefetch configuration, Mockingjay achieves 5.7\% improvement over LRU, compared with 6.0\% for Belady’s MIN.
+  \item Reduces uncore energy consumption by 9.1\% compared with Hawkeye in the evaluated configuration, primarily through reduced DRAM traffic.
+\end{itemize}
+
+\section{Weaknesses}
+
+\begin{itemize}
+  \item The approach requires a large history, approximately 8x the sampled-set size, which introduces additional storage and metadata overhead.
+  \item The policy is less effective for some streaming workloads, where aggressive bypassing can hurt performance.
+  \item Prediction is still imperfect: Mockingjay relies heavily on PC-based reuse behavior, which may not capture all program behavior or phase changes.
+\end{itemize}
+\section{Extension}
+
+\begin{itemize}
+  \item Developing phase-aware or context aware reuse-distance predictors instead of relying primarily on PC signatures.
+  \item Dynamically adapting the history length, bypass threshold, and ETR granularity according to workload behavior.
+  \item Exploring whether the same reuse-distance framework can be combined with dynamic replacement policies, prefetcher feedback, or cache partitioning.
+\end{itemize}
+
+\ifdefined\combined
+\putbib[references]
+\else
+\bibliographystyle{IEEEtran}
+\bibliography{../references}
+
+\end{document}
+\fi
