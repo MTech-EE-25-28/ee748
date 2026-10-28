@@ -1,0 +1,121 @@
+\ifdefined\combined\else
+\documentclass[conference]{../IEEEtran}
+\IEEEoverridecommandlockouts
+\input{../preamble}
+\begin{document}
+\fi
+
+\title{EVA: Accelerating LLM Decoding via an Efficient Vector Quantization Architecture}
+\author{\IEEEauthorblockN{Hari Vikinesh}25m1229@iitb.ac.in\\
+\textit{Indian Institute of Technology, Bombay}
+}
+
+\maketitle
+
+\section{Introduction}
+
+Large Language Models (LLMs) are often bottlenecked by memory bandwidth during autoregressive decoding.
+Unlike prefill, which processes multiple tokens using efficient matrix-matrix multiplication (GEMM),
+decoding processes one token at a time using matrix-vector multiplication (GEMV), leading to low hardware utilization.
+
+Vector Quantization (VQ) compresses model weights by replacing groups of weights with indices into a shared
+codebook. However, conventional VQ decoding suffers from inefficient computation and frequent memory bank
+conflicts during codebook lookups.
+
+This paper proposes EVA, an efficient vector-quantization-based architecture that reformulates VQ decoding
+to improve computational utilization and eliminate lookup conflicts \cite{eva}.
+
+The main contributions are:
+\begin{enumerate}
+    \item A codebook-driven GEMM formulation that avoids explicitly reconstructing the original weight matrix.
+    \item A conflict-free output-codebook lookup mechanism that reduces memory access conflicts and bandwidth.
+    \item A hardware-software co-designed architecture supporting efficient VQ decoding and conventional
+    accelerator execution during prefill.
+\end{enumerate}
+
+\section{Proposal}
+
+EVA replaces conventional VQ weight reconstruction with two main steps.
+
+First, instead of reconstructing weights from their codebook indices, EVA directly computes dot products
+between input vectors and the weight codebook. These computations generate an output codebook containing
+intermediate results. This reformulates inefficient GEMV operations into more hardware-friendly GEMM operations.
+
+Second, EVA uses the compressed weight indices to select values from the output codebook. The output codebook
+is organized across memory banks to enable conflict-free parallel lookups, reducing serialization and memory
+bandwidth requirements.
+
+The architecture includes a systolic-array-based GEMM unit, on-chip buffers, and an epilogue unit for output
+lookups and accumulation. A mixed-precision GEMM unit supports FP16 VQ decoding and INT8 prefill on shared
+hardware resources.
+
+\section{Key Takeaways}
+
+\begin{enumerate}
+    \item Reformulating VQ decoding as GEMM followed by lookup improves computational utilization.
+    \item Computing an output codebook avoids explicitly reconstructing the original weight matrix.
+    \item Conflict-free output-codebook lookups reduce memory bank conflicts and bandwidth requirements.
+    \item Sharing the systolic array between decoding and prefill improves hardware flexibility.
+\end{enumerate}
+
+\section{Strengths}
+
+\begin{enumerate}
+    \item Addresses both computation underutilization and memory access conflicts in VQ-based LLM decoding.
+    \item Exploits the structure of vector quantization to replace irregular weight reconstruction with
+    more regular computation.
+    \item Supports low-bit weight quantization while maintaining competitive model accuracy.
+    \item Reuses the GEMM hardware for decoding and prefill, reducing the need for separate execution units.
+    \item Provides a hardware-level solution to lookup conflicts rather than relying only on access-frequency
+    profiling or software heuristics.
+\end{enumerate}
+
+\section{Questions}
+
+\begin{enumerate}
+    \item How does EVA perform when codebook sizes, vector dimensions, and quantization bitwidths vary?
+    \item How does performance scale with batch size and different LLM model architectures?
+\end{enumerate}
+
+\section{Weaknesses}
+
+\subsection{Idea}
+
+\begin{enumerate}
+    \item Computing output-codebook entries introduces redundant work when some codebook entries are never
+    referenced by the weight indices.
+    \item Performance depends on the VQ representation, codebook dimensions, and the ability to execute
+    the reformulated operations efficiently.
+\end{enumerate}
+
+\subsection{Methodology}
+
+\begin{enumerate}
+    \item Evaluation across additional models, batch sizes, and deployment environments would help establish
+    the generality of the reported benefits.
+\end{enumerate}
+
+\subsection{Unanswered Questions}
+
+\begin{enumerate}
+    \item How does EVA behave when the output codebook exceeds available on-chip storage?
+    \item How should computation and storage be scheduled when multiple decoding requests execute concurrently?
+\end{enumerate}
+
+\section{Extension}
+
+\begin{enumerate}
+    \item \textit{Adaptive execution:} Dynamically select between EVA-style execution and conventional
+    matrix-vector computation based on batch size, codebook dimensions, and workload characteristics.
+    \item \textit{Memory-system optimization:} Investigate cache placement, data layout, and memory scheduling
+    strategies to further improve output-codebook access efficiency.
+\end{enumerate}
+
+\ifdefined\combined
+\putbib[references]
+\else
+\bibliographystyle{IEEEtran}
+\bibliography{../references}
+
+\end{document}
+\fi
