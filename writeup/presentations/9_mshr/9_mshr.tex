@@ -1,0 +1,62 @@
+\ifdefined\combined\else
+\documentclass[conference]{../IEEEtran}
+\IEEEoverridecommandlockouts
+\input{../preamble}
+\begin{document}
+\fi
+
+\title{Rebasing and Optimizing Cache Miss Handling: Fetching Beyond MSHR Capacity}
+\author{\IEEEauthorblockN{Hari Vikinesh}25m1229@iitb.ac.in\\
+\textit{Indian Institute of Technology, Bombay}
+}
+
+\maketitle
+
+\section{Introduction}
+Miss Status Handling Registers (MSHRs) track outstanding cache misses and enable memory-level parallelism (MLP). When all L1 data-cache (L1D) MSHRs are occupied, new demand misses stall and prefetch requests may be dropped or delayed. Increasing MSHR capacity is costly because MSHRs require associative lookups and additional hardware resources. The paper investigates how cache misses can be handled more effectively without increasing MSHR capacity.
+
+\section{Proposal}
+The paper first studies industry-inspired techniques, including Homeless Prefetch, which sends prefetch requests to L2 when L1D MSHRs are full, and Homeless-D2P, which also allows demand misses to be issued as prefetch-style requests. It then proposes Nomad \cite{mshr}, which exploits the difference between demand and prefetch requests through three mechanisms:
+\begin{itemize}
+    \item MSHR bypass: Prefetch requests can fetch data into L1D without allocating an L1D MSHR entry.
+    \item MSHR eviction: An MSHR occupied by a prefetch can be reclaimed for an incoming demand miss.
+    \item Demand-to-prefetch (D2P): When all MSHRs are occupied by demand requests, an additional demand miss can be issued as a non-tracking prefetch, allowing the returned line to fill L1D.
+\end{itemize}
+
+\section{Key Takeaways}
+\begin{itemize}
+    \item MSHR-full handling significantly affects cache performance and the measured benefits of hardware prefetchers.
+    \item Prefetches need less tracking information than demand misses because they are not directly tied to an in-flight instruction.
+    \item Reclaiming or bypassing MSHR entries can improve demand handling without increasing MSHR capacity.
+\end{itemize}
+
+\section{Strengths}
+\begin{itemize}
+    \item Provides a systematic study of industry-inspired MSHR management techniques that are often overlooked in academic evaluations.
+    \item Improves performance without additional MSHR storage.
+    \item With a Berti L1D prefetcher, Nomad achieves 14.4\% speedup on AI/ML workloads, compared with 9.4\% for Homeless-D2P.
+    \item With 16 MSHR entries, Nomad recovers 74\% of the 128-entry performance ceiling on AI/ML and 94\% on GAP workloads.
+\end{itemize}
+
+\section{Questions}
+\begin{itemize}
+    \item How should Nomad prioritize demand misses against prefetches when both are critical to performance?
+    \item How does Nomad behave when L2 MSHRs or memory-controller queues become the bottleneck?
+\end{itemize}
+
+\section{Weaknesses}
+
+\subsection{Unanswered Questions}
+Further study is needed to understand interactions with coherence, simultaneous requests for the same cache line, and bottlenecks beyond the L1D MSHR structure.
+
+\section{Extension}
+An adaptive Nomad could use prefetch accuracy, demand-stall cycles, and downstream queue occupancy to decide when to bypass or reclaim MSHRs. It could also coordinate L1D and L2 MSHR management, evaluate different prefetchers, and investigate whether selective MSHR allocation can reduce energy and latency without harming useful prefetches.
+
+\ifdefined\combined
+\putbib[references]
+\else
+\bibliographystyle{IEEEtran}
+\bibliography{../references}
+
+\end{document}
+\fi
