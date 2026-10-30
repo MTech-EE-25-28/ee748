@@ -1,3 +1,6 @@
 [submodule "ee739"]
 	path = ee739
 	url = git@github.com:MTech-EE-25-28/ee739.git
+[submodule "gem5"]
+	path = gem5
+	url = git@github.com:harivikinesh/EE_748_2026_1_GEM5
