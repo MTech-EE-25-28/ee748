@@ -1,0 +1,177 @@
+\ifdefined\combined\else
+\documentclass[conference]{../IEEEtran}
+\IEEEoverridecommandlockouts
+\input{../preamble}
+\begin{document}
+\fi
+
+\title{Branch Target Buffer Organizations}
+\author{\IEEEauthorblockN{Hari Vikinesh}25m1229@iitb.ac.in\\
+\textit{Indian Institute of Technology, Bombay}
+}
+
+\maketitle
+
+\section{Introduction}
+
+Modern processors use Fetch-Directed Instruction Prefetching (FDIP) to fetch
+instructions ahead of execution, especially when the instruction footprint
+is too large to fit entirely in the instruction cache. FDIP relies on branch
+prediction structures, particularly the Branch Target Buffer (BTB), to
+generate future fetch addresses.
+
+As application code footprints grow, BTBs have expanded to hundreds of KBs
+and hundreds of thousands of entries. Modern processors therefore use a
+hierarchical BTB: a small, fast L1 BTB provides near-zero-cycle branch
+turnaround, while larger, slower levels provide greater coverage.
+
+The paper investigates three BTB organizations \cite{btbo}: 
+
+\begin{itemize}
+    \item Instruction BTB (I-BTB): Each entry stores metadata for one branch.
+    \item Region BTB (R-BTB): Each entry stores metadata for multiple
+    branches within an aligned memory region.
+    \item Block BTB (B-BTB): Each entry represents a basic block containing
+    multiple instructions and branch slots.
+\end{itemize}
+
+Although I-BTB provides good performance, its requirement for multiple
+accesses or banks to generate multiple fetch PCs limits scalability.
+R-BTB and B-BTB are more suitable for high-throughput designs, but introduce
+limitations such as branch-slot contention, restricted fetch coverage,
+and redundant metadata.
+
+\section{Proposal}
+
+The paper proposes improvements to R-BTB and B-BTB to bridge their
+performance gap with I-BTB.
+
+\begin{enumerate}
+    \item \textbf{R-BTB Set Interleaving}
+    \begin{itemize}
+        \item Interleave the R-BTB across two banks to access two consecutive
+        regions in parallel.
+        \item This allows the BTB to generate fetch PCs across region
+        boundaries in a single cycle.
+        \item It requires additional tag checks, branch predictions, and
+        hardware to rearrange the generated fetch PCs.
+    \end{itemize}
+
+    \item \textbf{B-BTB Entry Splitting}
+    \begin{itemize}
+        \item When an entry runs out of branch slots, split the block into
+        two entries instead of overwriting existing information.
+        \item This prevents branch-slot contention and reduces misfetches
+        caused by untracked branches.
+        \item The fall-through address of a split entry requires additional
+        handling because it can no longer be computed using the default
+        block size.
+    \end{itemize}
+
+    \item \textbf{MultiBlock BTB (MB-BTB)}
+    \begin{itemize}
+        \item Extend B-BTB by storing multiple consecutive basic blocks
+        in a single entry.
+        \item When a block ends with an unconditional branch, its target
+        block can be embedded in the same BTB entry.
+        \item The approach can also incorporate direct calls, always-taken
+        conditional branches, and indirect branches with stable targets.
+        \item This increases the number of fetch PCs generated per BTB
+        access and improves entry utilization.
+    \end{itemize}
+\end{enumerate}
+
+\section{Key Takeaways}
+
+\begin{itemize}
+    \item I-BTB provides good fetch throughput but scales poorly because
+    multiple fetch PCs require multiple accesses or banks.
+    \item R-BTB amortizes tag overhead across multiple branch slots but
+    cannot generate fetch PCs beyond its region boundary without
+    additional mechanisms.
+    \item B-BTB supports multiple fetch PCs per access, but overlapping
+    blocks can cause redundant branch metadata.
+    \item Entry splitting allows B-BTB to use a single branch slot per
+    entry without losing information when additional branches are
+    encountered.
+    \item MB-BTB improves fetch throughput by embedding the target blocks
+    of suitable branches into the same entry.
+\end{itemize}
+
+\section{Strengths}
+
+\begin{itemize}
+    \item Identifies structural limitations beyond storage density,
+    including alignment, tag overhead, branch-slot utilization,
+    and metadata redundancy.
+    \item Entry splitting provides a practical way to avoid branch-slot
+    contention without requiring additional overflow storage.
+    \item MB-BTB exploits unconditional control flow to chain multiple
+    basic blocks within a single entry.
+\end{itemize}
+
+\section{Questions}
+
+\begin{itemize}
+    \item How does MB-BTB handle changes in the behavior of a branch
+    whose target block has already been embedded in an entry?
+    \item How should the BTB decide which conditional and indirect
+    branches are eligible for target-block embedding?
+    \item Can a heterogeneous BTB hierarchy use B-BTB or MB-BTB at L1
+    and a more storage-efficient R-BTB at higher levels?
+    \item How does MB-BTB interact with BTB prefetching and
+    instruction-cache prefetching?
+\end{itemize}
+
+\section{Weaknesses}
+
+\subsection{Idea}
+
+\begin{itemize}
+    \item The approach depends on predictable control flow. Changes in
+    branch behavior can require removing previously embedded target blocks.
+    \item MB-BTB does not consistently outperform a simple B-BTB with
+    entry splitting under the realistic configurations evaluated.
+\end{itemize}
+
+\subsection{Methodology}
+
+\begin{itemize}
+    \item The comparison equalizes the number of cacheable branch targets
+    rather than the total storage cost, which favors I-BTB.
+\end{itemize}
+
+\subsection{Unanswered Questions}
+
+\begin{itemize}
+    \item How does the design scale with different fetch widths,
+    instruction-set architectures, and larger code footprints?
+    \item What replacement policy is most effective for entries
+    containing multiple blocks?
+    \item How should the BTB dynamically balance branch-slot allocation,
+    entry splitting, and target-block embedding?
+\end{itemize}
+
+\section{Extension}
+
+\begin{itemize}
+    \item Investigate a heterogeneous BTB hierarchy: use a small, fast
+    B-BTB or MB-BTB at L1 and a larger, storage-efficient R-BTB
+    at higher levels.
+    \item Develop an adaptive MB-BTB that dynamically decides which
+    branches should embed their target blocks based on branch stability
+    and target reuse.
+    \item Explore compression and deduplication techniques to reduce
+    the metadata overhead introduced by multi-block entries.
+    \item Evaluate MB-BTB under more realistic frontend bottlenecks,
+    higher branch misprediction rates, and different fetch widths.
+\end{itemize}
+
+\ifdefined\combined
+\putbib[references]
+\else
+\bibliographystyle{IEEEtran}
+\bibliography{../references}
+
+\end{document}
+\fi
