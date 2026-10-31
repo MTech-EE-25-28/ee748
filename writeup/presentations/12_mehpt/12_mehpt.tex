@@ -1,0 +1,84 @@
+\ifdefined\combined\else
+\documentclass[conference]{../IEEEtran}
+\IEEEoverridecommandlockouts
+\input{../preamble}
+\begin{document}
+\fi
+
+\title{Memory-Efficient Hashed Page Tables}
+\author{\IEEEauthorblockN{Hari Vikinesh}25m1229@iitb.ac.in\\
+\textit{Indian Institute of Technology, Bombay}
+}
+
+\maketitle
+
+\section{Introduction}
+
+Conventional radix-tree page tables require multiple dependent memory accesses on a TLB miss. Hashed Page Tables (HPTs) can reduce this to a single lookup in the absence of collisions, but existing HPT designs require large contiguous physical memory regions.
+
+The paper proposes Memory-Efficient Hashed Page Tables (ME-HPTs) \cite{mehpt}, which reduce the contiguous memory requirements and overall memory consumption of HPTs.
+
+\begin{enumerate}
+    \item Introduces an L2P table and dynamically changing chunk sizes to construct HPTs using non-contiguous physical memory.
+    \item Proposes in-place resizing and per-way resizing to reduce HPT memory consumption.
+    \item Achieves 92\% lower contiguous memory allocation requirements and 8.9\% average performance improvement over the state-of-the-art HPT baseline.
+\end{enumerate}
+
+\section{Proposal}
+
+ME-HPT introduces four techniques:
+
+\begin{enumerate}
+    \item Logical-to-Physical (L2P) Table: Each HPT way is divided into independently allocated physical chunks. The L2P table maps a logical chunk index to its physical chunk address. A hash result is divided into a chunk index and an offset; the L2P table provides the chunk base, and the offset identifies the required entry.
+    \item Dynamically Changing Chunk Sizes: To support applications with different HPT sizes, ME-HPT starts with small 8KB chunks and switches to larger 1MB chunks when required. This avoids wasting memory for small applications while supporting large HPTs. Larger chunk sizes (8MB and 64MB) are also supported by the design.
+    \item In-place Resizing: Conventional resizing maintains both old and new HPTs simultaneously. ME-HPT allows them to share the same memory region. It uses an additional hash bit during upsizing, or removes the most significant hash bit during downsizing, to determine whether an entry stays in place or moves. This reduces the additional memory required during resizing.
+    \item Per-way Resizing: Instead of resizing all HPT ways together, ME-HPT resizes only one way at a time. Per-way occupancy counters determine when a way should be resized. Weighted random insertion distributes new entries according to the free capacity of each way, avoiding imbalance.
+\end{enumerate}
+
+\section{Key Takeaways}
+
+\begin{enumerate}
+    \item The L2P table removes the requirement that an entire HPT way occupy contiguous physical memory.
+    \item In-place resizing reduces data movement and avoids maintaining two complete tables during resizing.
+    \item Per-way resizing avoids allocating unnecessary capacity when only some HPT ways need to grow.
+    \item The L2P lookup adds hardware overhead, but its access is overlapped with the Cuckoo Walk Cache (CWC) access in the ECPT design.
+\end{enumerate}
+
+\section{Strengths}
+
+\begin{enumerate}
+    \item Addresses a practical limitation of HPTs: allocating large contiguous physical memory regions in fragmented systems.
+    \item The L2P table is small (1.16KB in the evaluated configuration), and its lookup latency is largely hidden by existing HPT lookup operations.
+    \item The techniques are not limited to page tables; the paper discusses their applicability to hash-based directories, memory indices, and key-value stores.
+\end{enumerate}
+
+\section{Questions}
+
+\begin{enumerate}
+    \item How is the L2P table updated and synchronized between the OS and MMU during concurrent page-table modifications?
+    \item How are TLB shootdowns and concurrent page-table lookups handled while an HPT is being resized?
+\end{enumerate}
+
+\section{Weaknesses}
+
+\subsection{Idea}
+
+\begin{enumerate}
+    \item The design still requires contiguous allocation within each chunk. Very large applications may eventually require 8MB or 64MB chunks, so the contiguity problem is reduced rather than completely eliminated.
+\end{enumerate}
+
+\section{Extension}
+
+\begin{enumerate}
+    \item Explore sharing or hierarchical organization of L2P tables to improve scalability when supporting a large number of processes.
+    \item Explore whether the L2P indirection and resizing techniques can be applied to other hashed structures, such as cache coherence directories.
+\end{enumerate}
+
+\ifdefined\combined
+\putbib[references]
+\else
+\bibliographystyle{IEEEtran}
+\bibliography{../references}
+
+\end{document}
+\fi
