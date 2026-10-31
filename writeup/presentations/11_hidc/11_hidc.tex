@@ -1,0 +1,119 @@
+\ifdefined\combined\else
+\documentclass[conference]{../IEEEtran}
+\IEEEoverridecommandlockouts
+\input{../preamble}
+\begin{document}
+\fi
+
+\title{HIDC: Heterogeneous-ISA Dynamic Core}
+\author{\IEEEauthorblockN{Hari Vikinesh}25m1229@iitb.ac.in\\
+\textit{Indian Institute of Technology, Bombay}
+}
+
+\maketitle
+
+\section{Introduction}
+
+Heterogeneous-ISA architectures exploit differences between ISAs to improve performance and energy efficiency by executing
+program phases on the most suitable ISA. However, conventional heterogeneous-ISA CMPs require separate cores for each ISA,
+resulting in additional area and power overhead. Furthermore, cross-ISA migration incurs significant latency (approximately
+100 $\mu$s), restricting migration to coarse-grained program phases.
+
+The paper proposes Heterogeneous-ISA Dynamic Core (HIDC) \cite{hidc}, which supports multiple ISAs within a single core and introduces
+Simultaneous Transformation to reduce migration overhead. The main contributions are:
+
+\begin{enumerate}
+    \item A heterogeneous-ISA dynamic core that supports ARMv7 and x86 within a single core by sharing pipeline resources
+    and the cache hierarchy.
+    \item Simultaneous Transformation, a technique that overlaps program state transformation with execution to reduce
+    cross-ISA migration latency.
+    \item A low-overhead perceptron-based scheduler that dynamically predicts ISA affinity for upcoming program phases.
+\end{enumerate}
+
+\section{Proposal}
+
+HIDC combines ARMv7 and x86 execution within a single out-of-order core. It uses separate ISA-specific decoders but shares
+the remaining pipeline resources, including register renaming, execution, and commit stages. A Current-ISA Bit (CIB)
+indicates the active ISA, allowing the core to activate the required functional units and clock-gate unused resources.
+A shared cache hierarchy also avoids unnecessary cache data migration when switching between ISAs.
+
+The key contribution is Simultaneous Transformation, which performs program state conversion while the core continues
+executing the source ISA. A compiler-generated combined program binary (CPB) contains migration metadata describing
+register mappings, stack layouts, and function information. A Stack Transformer performs the conversion in two passes,
+while a Migration Engine Controller determines when migration should occur. A perceptron-based scheduler analyzes
+microarchitectural parameters to predict the ISA affinity of upcoming phases and initiate migration at suitable
+function-call equivalence points.
+
+\section{Key Takeaways}
+
+\begin{enumerate}
+    \item Different program phases can exhibit different ISA affinities depending on instruction mix, register pressure,
+    memory behavior, and available hardware support.
+    \item Compiler-generated metadata can facilitate mapping of architecture-specific register and stack state between ISAs.
+    \item Function-call sites provide suitable equivalence points for migration because program state can be made
+    consistent across ISA binaries.
+\end{enumerate}
+
+\section{Strengths}
+
+\begin{enumerate}
+    \item Simultaneous Transformation hides most of the migration latency behind program execution, enabling finer-grained
+    ISA switching.
+    \item The perceptron-based scheduler achieves an average prediction accuracy of 90.26\% for upcoming program phases.
+    \item HIDC demonstrates approximately 20$\times$ lower migration latency than conventional heterogeneous-ISA CMPs.
+\end{enumerate}
+
+\section{Questions}
+
+\begin{enumerate}
+    \item How are exceptions and interrupts handled while HIDC is performing simultaneous transformation?
+    \item How are branch predictor and TLB states handled during migration, considering that instruction blocks and
+    i-TLB entries are invalidated?
+\end{enumerate}
+
+\section{Weaknesses}
+
+\subsection{Idea}
+
+\begin{enumerate}
+    \item Function definitions must have identical virtual addresses across ISA binaries. This requires padding functions
+    to maintain identical sizes, potentially increasing code size.
+    \item HIDC enforces a stricter TSO memory consistency model for both ISAs, potentially restricting the benefits
+    of using ISA-specific memory models.
+    \item Sharing the execution pipeline may limit the ability to optimize each ISA independently.
+\end{enumerate}
+
+\subsection{Methodology}
+
+\begin{enumerate}
+    \item The perceptron scheduler is trained offline using a 70:30 training-to-test split rather than being evaluated
+    as a fully adaptive online learning system.
+    \item The heterogeneous-ISA CMP baseline uses oracle scheduling, assuming knowledge of the ISA affinity of future phases.
+    \item Some benchmarks could not be cross-compiled for ARM or were incompatible with the simulation infrastructure.
+\end{enumerate}
+
+\subsection{Unanswered Questions}
+
+\begin{enumerate}
+    \item The paper does not clearly quantify the code-size overhead introduced by function padding across ISA binaries.
+    \item The impact of migration on branch predictor warmup and TLB refill latency is not deeply evaluated.
+    \item The scalability of the migration engine and its metadata storage for additional ISAs is not investigated.
+    \item The impact of different call-stack depths and highly recursive workloads on migration latency is not explored.
+\end{enumerate}
+
+\section{Extension}
+
+\begin{enumerate}
+    \item Investigate the interaction between ISA migration, branch predictor state, TLBs, and instruction-cache behavior.
+    \item Explore hardware-assisted generation of migration metadata to reduce dependence on compiler modifications.
+    \item Optimize simultaneous transformation for workloads with deep call stacks and frequent back-references.
+\end{enumerate}
+
+\ifdefined\combined
+\putbib[references]
+\else
+\bibliographystyle{IEEEtran}
+\bibliography{../references}
+
+\end{document}
+\fi
