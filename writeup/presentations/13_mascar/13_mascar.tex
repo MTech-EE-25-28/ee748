@@ -1,0 +1,97 @@
+\ifdefined\combined\else
+\documentclass[conference]{../IEEEtran}
+\IEEEoverridecommandlockouts
+\input{../preamble}
+\begin{document}
+\fi
+
+\title{Mascar: Speeding up GPU warps by reducing memory pitstops}
+\author{\IEEEauthorblockN{Hari Vikinesh}25m1229@iitb.ac.in\\
+\textit{Indian Institute of Technology, Bombay}
+}
+
+\maketitle
+
+\section{Introduction}
+
+Memory-intensive GPU workloads often suffer from memory subsystem saturation. When L1/L2 MSHRs and interconnect buffers become full, memory requests are serialized, preventing warps from obtaining the data required for computation. This reduces the GPU's ability to overlap memory accesses with computation. Saturation also prevents warps from accessing data already present in the L1 cache, resulting in missed reuse opportunities.
+
+The paper proposes Mascar (Memory Aware Scheduling and Cache Access Re-execution) \cite{mascar}, a GPU scheduling mechanism that addresses both memory serialization and lost cache locality.
+
+\begin{enumerate}
+    \item Introduces memory-aware warp scheduling that prioritizes the memory requests of one warp during memory saturation.
+    \item Proposes a cache access re-execution queue to allow other warps to access L1 while memory resources are unavailable.
+    \item Achieves 34\% performance improvement over the baseline round-robin scheduler and 12\% average energy savings.
+\end{enumerate}
+
+\section{Proposal}
+
+Mascar consists of two main mechanisms:
+
+\begin{enumerate}
+    \item Memory-aware Scheduling: Mascar operates in two modes:
+    \begin{itemize}
+        \item Equal Priority (EP): Used when the memory subsystem is not saturated. Warps are scheduled using the traditional policy, with memory-ready warps prioritized to utilize available memory resources.
+        \item Memory Access Priority (MP): Activated when the L1 cache detects memory back pressure. One warp, called the owner warp, is allowed to issue its memory requests before other warps. Once its outstanding loads are issued and it reaches a dependency on their results, ownership is released. This allows the warp to begin computation while another warp gets access to the memory subsystem.
+    \end{itemize}
+
+    \item Cache Access Re-execution: When the LSU cannot issue a memory request because no MSHR is available, the request is moved into a re-execution queue. The LSU can then process requests from other warps. These requests can still access L1: hits are serviced immediately, while misses from non-owner warps are rejected and retried later. This enables hit-under-miss behavior and allows warps to exploit data already present in L1.
+\end{enumerate}
+
+\section{Key Takeaways}
+
+\begin{enumerate}
+    \item Issuing requests from multiple warps simultaneously is not always beneficial. Under saturation, completing the memory requests of one warp first can improve computation-memory overlap.
+    \item The owner warp brings data into L1 and gets an opportunity to consume it before other warps introduce competing data.
+    \item Re-execution separates L1 cache access from the availability of MSHRs for sending requests to lower memory levels.
+    \item The design switches between EP and MP modes dynamically based on memory subsystem saturation.
+\end{enumerate}
+
+\section{Strengths}
+
+\begin{enumerate}
+    \item Addresses two related problems: serialization of memory requests and the inability to exploit L1 hits during memory back pressure.
+    \item Uses scheduling and request re-execution instead of relying on substantially larger MSHR structures or faster memory.
+    \item Hardware overhead is relatively small: the WST requires 12 bytes, and a 32-entry re-execution queue requires 1216 bytes per SM.
+\end{enumerate}
+
+\section{Questions}
+
+\begin{enumerate}
+    \item How does the design handle a workload in which the owner warp continuously generates memory requests and delays ownership transfer?
+    \item How sensitive is the owner-warp selection to the number of outstanding requests and the dependency structure of a warp?
+\end{enumerate}
+
+\section{Weaknesses}
+
+\subsection{Idea}
+
+\begin{enumerate}
+    \item Giving one warp exclusive priority to issue memory requests can reduce memory-level parallelism and potentially underutilize available memory resources if the owner warp does not generate enough requests.
+    \item Re-execution allows L1 hits from non-owner warps, but their misses must wait until they obtain ownership. This can increase latency for some warps.
+    \item The mechanism relies on detecting saturation early enough to switch scheduling modes before the LSU becomes completely blocked.
+\end{enumerate}
+
+\subsection{Unanswered Questions}
+
+\begin{enumerate}
+    \item The paper does not extensively evaluate fairness and starvation across warps under prolonged MP-mode execution.
+    \item The impact of different saturation thresholds and hysteresis mechanisms on mode switching is not explored in detail.
+\end{enumerate}
+
+\section{Extension}
+
+\begin{enumerate}
+    \item Explore adaptive owner selection based on the number of outstanding requests, expected memory dependencies, and available computation.
+    \item Develop adaptive re-execution queue sizing based on workload characteristics and cache hit opportunities.
+    \item Extend saturation detection to coordinate requests across global, texture, and constant memory pipelines.
+\end{enumerate}
+
+\ifdefined\combined
+\putbib[references]
+\else
+\bibliographystyle{IEEEtran}
+\bibliography{../references}
+
+\end{document}
+\fi
