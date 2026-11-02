@@ -1,0 +1,95 @@
+\ifdefined\combined\else
+\documentclass[conference]{../IEEEtran}
+\IEEEoverridecommandlockouts
+\input{../preamble}
+\begin{document}
+\fi
+
+\title{FlIP: Flow-Based Instruction Processing for Out-of-Order Scheduling in GPGPUs}
+\author{\IEEEauthorblockN{Hari Vikinesh}25m1229@iitb.ac.in\\
+\textit{Indian Institute of Technology, Bombay}
+}
+
+\maketitle
+
+\section{Introduction}
+
+GPUs primarily rely on thread-level parallelism (TLP) to hide instruction and memory latency by switching between warps. However, workloads with irregular control flow and limited TLP frequently encounter stalls, leaving execution resources underutilized. Although independent instructions may exist after a blocking instruction, conventional in-order warp scheduling cannot issue them while the blocking instruction is stalled.
+
+The paper proposes Flow-based Instruction Processing (FlIP) \cite{flip}, which identifies independent instructions following blocking instructions and caches them as reusable instruction flows. These instructions can then be issued out of order during subsequent stalls, improving GPU utilization without implementing a complete CPU-style out-of-order execution engine.
+
+\begin{enumerate}
+    \item Introduces an Instruction Flow Generator (IFG) to identify independent instructions following blocking instructions.
+    \item Proposes a shared per-SM Flow Cache to store and reuse instruction flows across warps.
+    \item Introduces a Flow Fetch Scheduler (FFS) and per-warp Flow Buffer to enable opportunistic out-of-order issue.
+\end{enumerate}
+
+\section{Proposal}
+
+FlIP consists of three main structures:
+
+\begin{enumerate}
+    \item Instruction Flow Generator (IFG): When a warp encounters an issue stall, the IFG fetches up to four instructions following the blocking instruction. It performs dependency checks to identify instructions that are independent of older instructions. Instructions with RAW, WAR, or WAW dependencies, or those crossing branch, barrier, or synchronization boundaries, are excluded. The identified instructions are encoded into an instruction flow.
+    \item Flow Cache (FC): The generated flows are stored in a shared per-SM Flow Cache, indexed by the PC of the blocking instruction. Each entry contains up to two decoded independent instructions and their PC offsets. The cache has 32 fully associative entries and uses LRU replacement. Since warps executing the same program encounter recurring blocking PCs, other warps can reuse previously generated flows.
+    \item Flow Fetch Scheduler (FFS) and Flow Buffer (fBuf): During instruction fetch, the FFS checks whether the requested PC matches an entry in the Flow Cache. On a match, the independent instructions are placed in the corresponding warp's Flow Buffer. During issue, if the normal issue buffer has no ready instruction, the scheduler can issue an available instruction from the Flow Buffer out of order. An OoO\_issue bit tracks instructions already issued, preventing redundant execution when the instruction is subsequently fetched through the normal path.
+\end{enumerate}
+
+The key idea is to perform dependency analysis once and reuse the resulting independent instruction sequences across warps, rather than continuously performing dynamic dependency tracking for every warp.
+
+\section{Key Takeaways}
+
+\begin{enumerate}
+    \item Blocking PC locality enables dependency analysis results to be shared across warps executing the same program.
+    \item FlIP does not require register renaming or a conventional reorder buffer.
+    \item Increasing the Flow Buffer beyond four entries provides diminishing performance returns, while a 32-entry Flow Cache captures most reusable flows.
+\end{enumerate}
+
+\section{Strengths}
+
+\begin{enumerate}
+    \item Requires relatively small additional storage: approximately 1.3 KB for the Flow Cache and 3.2 KB for Flow Buffers per SM.
+    \item Achieves 6.4\% and 8.3\% higher geometric-mean IPC than GhOST and SOCGPU, respectively.
+\end{enumerate}
+
+\section{Questions}
+
+\begin{enumerate}
+    \item How does FlIP handle different control-flow paths that encounter the same blocking PC?
+    \item How are memory dependencies handled when multiple independent loads or stores are present? The paper conservatively excludes certain memory instruction sequences, but does not fully explore more aggressive memory reordering.
+    \item How does the design handle multiple warps simultaneously requesting the same flow or attempting to update the same Flow Cache entry?
+    \item How are Flow Cache misses and IFG generation prioritized when multiple blocking PCs are observed?
+\end{enumerate}
+
+\section{Weaknesses}
+
+\subsection{Idea}
+
+\begin{enumerate}
+    \item The IFG examines only four instructions following a blocking instruction and stores at most two independent instructions in the default configuration. This limits the amount of exploitable ILP.
+    \item Conservative restrictions on memory operations, branches, and synchronization boundaries prevent FlIP from exploiting some potentially independent instructions.
+    \item The Flow Cache is indexed by blocking PC. Different execution paths or contexts associated with the same PC could require additional identification or validation mechanisms.
+\end{enumerate}
+
+\subsection{Unanswered Questions}
+
+\begin{enumerate}
+    \item The impact of kernel switching, context switching, and instruction-cache invalidation on Flow Cache correctness is not clearly discussed.
+    \item The effect of Flow Cache contention between different CTAs or kernels sharing an SM is not extensively evaluated.
+    \item The impact of out-of-order issue on fairness and progress among warps is not quantified.
+\end{enumerate}
+
+\section{Extension}
+
+\begin{enumerate}
+    \item Investigate adaptive Flow Cache allocation and replacement based on flow reuse frequency and performance contribution.
+    \item Explore multiple independent instruction flows per blocking PC for workloads with different execution paths.
+\end{enumerate}
+
+\ifdefined\combined
+\putbib[references]
+\else
+\bibliographystyle{IEEEtran}
+\bibliography{../references}
+
+\end{document}
+\fi
