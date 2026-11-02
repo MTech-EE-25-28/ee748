@@ -1,0 +1,77 @@
+\ifdefined\combined\else
+\documentclass[conference]{../IEEEtran}
+\IEEEoverridecommandlockouts
+\input{../preamble}
+\begin{document}
+\fi
+
+\title{TREFU: An Online Error Detecting and Correcting Fault Tolerant GPGPU Architecture}
+\author{\IEEEauthorblockN{Hari Vikinesh}25m1229@iitb.ac.in\\
+\textit{Indian Institute of Technology, Bombay}
+}
+
+\maketitle
+
+\section{Introduction}
+
+Transient faults in GPU execution logic can silently corrupt results, while software redundancy and external checkpointing add overhead. TREFU (Triple Modular Redundant Execution with idle Functional Units) extends REFU to detect and correct soft errors in ALU operations during execution, without software changes \cite{trefu}. It exploits idle ALU sub-units across scheduled warps for redundant execution.
+
+\begin{enumerate}
+  \item A pair of replay buffers stores instructions and operands for redundant execution and recovery.
+  \item DMR detects a mismatch; a third execution and majority voting correct a single erroneous result.
+\end{enumerate}
+
+\section{Proposal}
+
+Replay entries track warp IDs, operands, and status. A first re-execution is compared with the original result. On mismatch, the pipeline stalls as needed and a second replay supplies the third result for majority voting; the selected result is committed before dependent instructions proceed. Warp tracking preserves instruction order. The added logic is mostly parallel to the main pipeline, though an input multiplexer adds ALU-path delay. The paper also duplicates REFU's vulnerable decoder, while its fault-injection study focuses on ALU execution.
+
+\section{Key Takeaways}
+
+\begin{enumerate}
+  \item Idle resources can reduce the cost of redundant checking, but stalls and replay work still affect throughput.
+  \item Replay buffers combine checking with local recovery; correct warp ordering is essential.
+  \item Even without faults, reported mean performance, average-power, and peak-power overheads are 4\%, 4\%, and 5\%.
+\end{enumerate}
+
+\section{Strengths}
+
+\begin{enumerate}
+  \item Software transparent: no application or compiler changes are required.
+  \item Integrates detection and correction without external checkpointing.
+  \item Evaluates both fault-free operation and five ALU error-frequency ranges.
+\end{enumerate}
+
+\section{Questions}
+
+\begin{enumerate}
+  \item How sensitive are performance and coverage to replay-buffer depth (set to four in the evaluation)?
+  \item Which result fields and side effects are compared, and how are faults in replay buffers, comparators, voters, and control logic handled?
+  \item What is the recovery policy if a majority is unavailable or faults affect memory operations, exceptions, or multiple executions?
+\end{enumerate}
+
+\section{Weaknesses}
+
+\subsection{Idea}
+
+TMR assumes at most one of the three results is faulty, correlated or persistent faults can defeat majority voting. Protection for all added replay, comparison, voting, and control logic is not specified. Although the architecture targets broad execution coverage, injected faults are concentrated on ALU execution. Replay work and ordering stalls also consume resources, and their cost may rise when idle capacity is scarce.
+
+\subsection{Methodology}
+
+The benchmark set and ALU error intervals (1--10 to 10K--50K instructions) provide a useful sweep, but there is no buffer/configuration sensitivity study or validation that injected rates match field conditions. Faults outside ALU execution are not evaluated, 500-cycle power bins may miss short peaks.
+
+\subsection{Unanswered Questions}
+
+Unspecified points include replay-buffer sizing, comparator coverage, protection of TREFU's own logic, multiple-fault handling, and recovery of non-ALU side effects. Area and detailed critical-path costs are unreported.
+
+\section{Extension}
+
+Evaluate faults across the decoder, replay buffers, comparator, voter, and control path, and define protection for uncovered structures. Sweep buffer depth and GPU configurations while measuring area, timing, energy, and throughput. Adaptive replay scheduling and precise handling of memory-side effects could extend coverage while limiting interference.
+
+\ifdefined\combined
+\putbib[references]
+\else
+\bibliographystyle{IEEEtran}
+\bibliography{../references}
+
+\end{document}
+\fi
