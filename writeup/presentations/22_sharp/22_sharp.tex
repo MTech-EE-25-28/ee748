@@ -1,0 +1,94 @@
+\ifdefined\combined\else
+\documentclass[conference]{../IEEEtran}
+\IEEEoverridecommandlockouts
+\input{../preamble}
+\begin{document}
+\fi
+
+\title{Secure Hierarchy-Aware Cache Replacement Policy (SHARP): Defending Against Cache-Based Side Channel Attacks}
+\author{\IEEEauthorblockN{Hari Vikinesh}25m1229@iitb.ac.in\\
+\textit{Indian Institute of Technology, Bombay}
+}
+
+\maketitle
+
+\section{Introduction}
+
+Cache-based side-channel attacks exploit shared-cache behavior to infer sensitive information from victim processes. Existing defenses rely on cache partitioning, runtime randomization, or software modifications, often introducing performance overhead or providing limited protection. This paper proposes SHARP (Secure Hierarchy-Aware Cache Replacement Policy), which exploits the inclusion property of cache hierarchies to prevent cross-core attackers from evicting victim cache lines \cite{sharp}.
+
+The main contributions are:
+\begin{enumerate}
+    \item Identifies the relationship between inclusion victims and successful conflict-based cache attacks in inclusive hierarchies.
+    \item Proposes a security-aware replacement policy using private-cache presence information, along with a modified \texttt{clflush} mechanism to defend against flush-based attacks.
+    \item Demonstrates protection against attacks on GnuPG and Poppler with negligible average performance degradation.
+\end{enumerate}
+
+\section{Proposal}
+
+SHARP observes that, in an inclusive cache hierarchy, evicting a line from the shared LLC also invalidates its copies in private caches. These inclusion victims enable attackers to observe victim access patterns through eviction and reload operations. SHARP modifies the LLC replacement policy to prevent a requesting core from evicting lines present in other cores' private caches.
+
+The replacement algorithm follows three steps: (1) select a line absent from all private caches; (2) if unavailable, select a line present only in the requesting core's private cache; (3) otherwise, perform a random eviction and increment a per-core alarm counter. Private-cache presence is obtained using Core Valid Bits (CVBs), private-cache queries, or a combination of both. Additionally, user-mode \texttt{clflush} is restricted on read-only and executable pages to mitigate flush-based attacks.
+
+\section{Key Takeaways}
+
+\begin{enumerate}
+    \item Cache replacement policies can enforce security constraints in addition to optimizing cache performance.
+    \item Directory-based private-cache presence information can be reused for security-aware victim selection.
+    \item Preventing inclusion victims can mitigate cross-core eviction-based attacks without explicit cache partitioning.
+\end{enumerate}
+
+\section{Strengths}
+
+\begin{enumerate}
+    \item Simple architectural insight that reuses existing cache coherence information to prevent malicious evictions.
+    \item Avoids static cache partitioning, allowing applications to dynamically share the LLC.
+    \item Evaluates multiple implementations with different query overheads and presence-tracking accuracy.
+    \item Demonstrates protection against real-world GnuPG and Poppler attacks with negligible average performance impact.
+\end{enumerate}
+
+\section{Questions}
+
+\begin{enumerate}
+    \item How does SHARP handle multiple processes sharing the same physical core or private cache?
+    \item Can the policy be extended to non-inclusive, non-exclusive (NINE) cache hierarchies?
+    \item How does the query mechanism scale with increasing core counts and cache associativity?
+\end{enumerate}
+
+\section{Weaknesses}
+
+\subsection{Idea}
+
+\begin{enumerate}
+    \item The security mechanism relies on inclusive cache hierarchies and does not directly generalize to NINE or exclusive hierarchies.
+    \item Presence tracking is performed at core granularity rather than process granularity, potentially limiting protection when attacker and victim share a core.
+    \item Initial-access and other attacks that do not require evicting victim cache lines remain outside its primary protection.
+\end{enumerate}
+
+\subsection{Methodology}
+
+\begin{enumerate}
+    \item Security evaluation focuses on GnuPG and Poppler using Evict+Reload, without independently evaluating all attack types discussed.
+    \item Same-core and SMT attack scenarios, as well as area and power overheads, are not evaluated.
+\end{enumerate}
+
+\subsection{Unanswered Questions}
+
+The impact of SHARP on same-core process isolation, SMT environments, and NINE hierarchies remains unexplored. The scalability of private-cache queries and the physical hardware implementation overheads also require further investigation.
+
+\section{Extension}
+
+\begin{enumerate}
+    \item \textbf{Process-aware SHARP:} Extend presence tracking from core-level to process or security-domain-level granularity to protect processes sharing the same core.
+    \item \textbf{SHARP for NINE:} Generalize the replacement mechanism using directory information without relying on strict cache inclusion.
+    \item \textbf{Contention-aware protection:} Extend the policy to address Prime+Probe and other attacks that exploit shared-cache contention without requiring inclusion victims.
+\end{enumerate}
+
+\ifdefined\combined
+\putbib[references]
+\else
+\bibliographystyle{IEEEtran}
+\bibliography{../references}
+
+\end{document}
+\fi
+
