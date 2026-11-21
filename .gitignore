@@ -7,6 +7,8 @@
 *.bib
 *.bbl
 *.blg
+*.out
+*.toc
 papers
 submission/
 !writeup/presentations/references.bib
@@ -14,4 +16,5 @@ writeup/presentations/*/*.pdf
 .bashrc
 .viminfo
 .bash_history
+run-gem5-container.sh
 
