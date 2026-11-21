@@ -1,0 +1,367 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[margin=0.85in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{fancyhdr}
+\usepackage{float}
+\usepackage{graphicx}
+\usepackage[hidelinks]{hyperref}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.45em}
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{EE 748 Assignment 1}
+\rhead{LLC Replacement Policies}
+\cfoot{\thepage}
+\setlength{\headheight}{15pt}
+\graphicspath{{../../../scripts/results/consolidated/}}
+
+\begin{document}
+
+\pagenumbering{roman}
+\begin{titlepage}
+\thispagestyle{empty}
+\centering
+\vspace*{1.4cm}
+{\Large\textbf{EE 748: Advanced Topics in Computer Architecture}\par}
+\vspace{0.5cm}
+{\LARGE\textbf{Assignment 1}\par}
+\vspace{1.2cm}
+{\large Design of Last-Level Cache Replacement Policies on Gem5 Simulator\par}
+\vfill
+\textbf{Team ID: 1}
+
+\begin{tabular}{ll}
+  Tamilaruvi S   & 23B1286\\
+  Athav Vantan B & 23B1306\\
+  Hari Vikinesh  & 25M1229\\
+\end{tabular}
+\vfill
+{\large November 2026\par}
+\end{titlepage}
+
+\pagenumbering{arabic}
+\tableofcontents
+\clearpage
+
+\section{Objective}
+Design and evaluate last-level cache (LLC) replacement policies derived
+from least-recently used (LRU). For our Team (id: 1), the alternatives are
+\texttt{LRU\_slow}, \texttt{LRU1}, and \texttt{LRU1\_slow}. The intended
+comparison holds the benchmarks, simulation intervals, and system
+configuration fixed while changing only the LLC replacement policy. We
+compare instructions per cycle (IPC), LLC misses per kilo-instruction
+(MPKI), and absolute hit rates at each cache level.
+
+\section{Introduction}
+When an LLC set is full, its replacement policy chooses which line to
+evict. LRU uses recency as a proxy for future reuse: it evicts the
+least-recently used line, inserts a new line at the most-recently used
+(MRU) position, and promotes a hit to MRU. This can protect useful
+recently accessed data, but a newly inserted line can displace an older
+line even if the new line is never reused.
+
+Insertion and promotion provide two ways to change this behavior without
+changing the victim rule. Inserting near the LRU end gives new lines less
+initial protection, while moving a hit only one position toward MRU
+protects frequently accessed lines gradually. Their effectiveness depends
+on each application's access pattern and is not guaranteed to be uniform.
+
+\section{Solution}
+\subsection{Policies}
+The custom policies select an invalid way first when one is available;
+otherwise they evict the least-recently used candidate. The baseline
+selects the smallest timestamp and assigns invalid entries timestamp zero.
+The three alternatives are implemented separately under
+\texttt{src/mem/cache/replacement\_policies/}.
+
+\begin{table}[H]
+\centering
+\caption{Insertion and promotion choices}
+\label{tab:policies}
+\begin{tabular}{llll}
+\toprule
+Policy & Eviction & Insertion & Hit promotion\\
+\midrule
+LRU & LRU & MRU & Move to MRU\\
+LRU\_slow & LRU & MRU & One step toward MRU\\
+LRU1 & LRU & LRU-1 & Move to MRU\\
+LRU1\_slow & LRU & LRU-1 & One step toward MRU\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Implementation}
+The custom policies maintain a per-set ordered rank for each valid way:
+zero denotes MRU, and the largest rank denotes LRU. Invalidating a valid
+entry closes the resulting gap. On a hit, \texttt{LRU1} moves the hit
+to rank zero and adjusts the intervening ranks. The slow policies instead
+swap the hit with the immediately more recent entry, unless it is already
+MRU. On insertion, \texttt{LRU\_slow} assigns rank zero,
+\texttt{LRU1} and \texttt{LRU1\_slow} insert one position ahead of the
+LRU entry, adjusting other ranks. In partially filled sets this position
+is clamped to the available valid entries. Victim selection scans
+candidates for an invalid entry, or selects the largest valid rank.
+
+The implementation groups replacement metadata into sets based on the
+assumption that a set's ways are instantiated consecutively. This
+assumption is important if the cache indexing or initialization changes.
+The baseline \texttt{LRURP} uses gem5's existing tick-based LRU rather
+than the custom rank stack; same-tick accesses can therefore be tied.
+The alternatives use their own stack metadata and do not modify the
+existing LRU implementation.
+
+\begin{figure}[H]
+\centering
+\includegraphics[width=\textwidth]{assets/rp.png}
+\caption{LRU1\_slow illustration}
+\label{fig:stack}
+\end{figure}
+
+\section{Evaluation}
+\subsection{Experimental setup and metrics}
+The defaults in \texttt{configs/ee748/se.py} and
+\texttt{configs/ee748/se\_kvm.py} configure the core, cache hierarchy,
+and memory in Table~\ref{tab:system}. The batch driver uses the same
+workload-specific instruction positions for each policy and defaults to
+50 million detailed instructions. It passes the selected L3 policy
+separately; with the other settings held at their defaults, the upper
+caches remain LRU.
+
+The \texttt{se\_run.py} dispatcher selects \texttt{se\_kvm.py} for
+fast-forward counts above 10 million and \texttt{se.py} otherwise.
+For the long fast-forwards, the KVM path reserves the final 10 million
+instructions for atomic execution, then uses timing-mode warmup before
+switching to detailed O3 execution. It adjusts subsequent phase limits
+for fast-forward overshoot. The other workloads use timing-mode warmup,
+except sphinx3, which starts directly in O3. Statistics are reset at the
+O3 transition when a warmup phase is present. Table~\ref{tab:intervals}
+lists the driver's configured counts; \texttt{sphinx} in the results
+denotes sphinx3.
+
+\begin{table}[H]
+\centering
+\small
+\caption{Default system configuration in the simulation scripts}
+\label{tab:system}
+\begin{tabular}{>{\bfseries\raggedright\arraybackslash}p{0.39\textwidth}
+                >{\raggedright\arraybackslash}p{0.51\textwidth}}
+\toprule
+Parameter & Value\\
+\midrule
+Core and frequency & Single-core, out-of-order, 3 GHz\\
+Fetch/decode/issue/commit width & 4 each\\
+IQ / load queue / store queue / ROB & 64 / 32 / 32 / 192 entries\\
+Branch predictor; BTB / RAS & TAGE-SC-L; 4K / 32\\
+Cache block size & 64 bytes\\
+L1 instruction cache & 32 KiB, 4-way, 4 cycles, 32 MSHRs, LRU\\
+L1 data cache & 32 KiB, 4-way, 4 cycles, 32 MSHRs, LRU\\
+L2 cache & 256 KiB, 8-way, 10 cycles, 64 MSHRs, LRU\\
+L3 cache (LLC) & 1 MiB, 16-way, 20 cycles, 64 MSHRs, LRU baseline\\
+Main memory & 4 GiB, DDR3-1600\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\small
+\caption{Configured instruction intervals in millions}
+\label{tab:intervals}
+\begin{tabular}{lrrr}
+\toprule
+Benchmark & KVM + atomic fast-forward & Timing warmup & Detailed O3\\
+\midrule
+astar   & 0    & 181 & 50\\
+bzip2   & 0    & 55  & 50\\
+gamess  & 234  & 200 & 50\\
+hmmer   & 0    & 16  & 50\\
+lbm     & 0    & 93  & 50\\
+mcf     & 106  & 200 & 50\\
+milc    & 0    & 8   & 50\\
+namd    & 1446 & 200 & 50\\
+sphinx3 & 0    & 0   & 50\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+The code therefore supports an LLC-only comparison under these defaults.
+The consolidated files contain plots and per-benchmark IPC changes, and
+the adjacent metric CSVs contain the absolute IPC, MPKI, and hit rates.
+From the generated results, we have verified if the simulation ran on the
+LRU1SLOWRP replacement policies by manual inspection.
+
+For each benchmark, the reported IPC change is
+\[
+  100\left(\frac{\mathrm{IPC}_{\text{policy}}}
+  {\mathrm{IPC}_{\text{LRU}}}-1\right)\%.
+\]
+This is an IPC-based speedup proxy.
+LLC MPKI counts O3 instruction and data demand misses
+per 1,000 committed instructions. Hit rate is the percentage of O3
+instruction and data overall accesses that hit in the corresponding
+cache. The aggregate IPC comparison is the geometric mean of the nine
+per-benchmark IPC ratios, giving each benchmark equal weight. The
+comparison plots show geometric means of the absolute metric values.
+
+\subsection{IPC and policy selection}
+\begin{table}[H]
+\centering
+\small
+\caption{IPC change relative to LRU (\%); positive is better}
+\label{tab:speedup}
+\begin{tabular}{lrrr}
+\toprule
+Benchmark & LRU\_slow & LRU1 & LRU1\_slow\\
+\midrule
+astar   &  0.809 & -1.109 & -0.540\\
+bzip2   & -1.349 & -2.351 & -16.480\\
+gamess  & -0.003 & -0.157 & -0.125\\
+hmmer   &  0.035 &  0.590 &  0.506\\
+lbm     & -0.004 &  3.230 &  3.229\\
+mcf     & -0.013 & -0.413 & -0.382\\
+milc    &  0.001 &  0.026 &  0.027\\
+namd    &  0.005 & -0.090 & -0.078\\
+sphinx3 & -0.014 &  0.061 &  0.061\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\begin{table}[H]
+\centering
+\caption{Geometric-mean IPC and normalized IPC across nine benchmarks}
+\label{tab:aggregate}
+\begin{tabular}{lrrr}
+\toprule
+Policy & Geomean IPC & Normalized IPC & Change vs.\ LRU\\
+\midrule
+LRU & 0.764201 & 1.000000 & 0.000\%\\
+LRU\_slow & 0.763737 & 0.999392 & $-0.061$\%\\
+LRU1 & 0.763946 & 0.999667 & $-0.033$\%\\
+LRU1\_slow & 0.751265 & 0.983072 & $-1.693$\%\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+LRU is the best of the four by geometric-mean IPC for this workload set.
+LRU1 comes closest, but its lbm gain of 3.230\% is offset by losses,
+particularly bzip2 at $-2.351$\% and astar at $-1.109$\%.
+LRU\_slow wins on astar by 0.809\%, but loses 1.349\% on bzip2 and is
+nearly unchanged on many other benchmarks. The combined policy gains
+3.229\% on lbm but loses 16.480\% on bzip2, producing the weakest
+aggregate. 
+
+\subsection{Sensitivity to bzip2}
+To understand the effect of bzip2 on the overall ranking, we also
+calculate the geometric mean over the other eight benchmarks. This is a
+supplementary comparison; the full nine-benchmark results remain the
+primary evaluation.
+
+\begin{table}[H]
+\centering
+\caption{Geometric-mean IPC excluding bzip2}
+\label{tab:without-bzip2}
+\begin{tabular}{lrrr}
+\toprule
+Policy & Geomean IPC & Normalized IPC & Change vs.\ LRU\\
+\midrule
+LRU & 0.786781 & 1.000000 & 0.000\%\\
+LRU\_slow & 0.787578 & 1.001014 & $+0.101$\%\\
+LRU1 & 0.788828 & 1.002602 & $+0.260$\%\\
+LRU1\_slow & 0.789384 & 1.003309 & $+0.331$\%\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+Without bzip2, LRU1\_slow has the highest geometric-mean IPC, improving
+on LRU by 0.331\% and on LRU1 by approximately 0.070\%. It improves
+IPC on four of the eight workloads: hmmer, lbm, milc, and sphinx3.
+The 3.229\% gain on lbm is the largest contribution to its aggregate
+improvement, while astar, gamess, mcf, and namd show losses. The change
+from $-1.693$\% with bzip2 to $+0.331$\% without it shows how strongly
+the combined policy's aggregate depends on the bzip2 regression.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{comparison_ipc.png}
+\caption{Absolute IPC by benchmark and policy.}
+\label{fig:ipc}
+\end{figure}
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{speedup.png}
+\caption{IPC change versus LRU. Bars are clipped to $[-3,1.5]\%$;
+labels show the actual values.}
+\label{fig:speedup}
+\end{figure}
+
+\subsection{Cache behavior and trade-offs}
+The bzip2 result illustrates the risk of combining the two modifications.
+Its LLC MPKI rises from 2.344 under LRU to 5.068 under
+LRU1\_slow, and its L3 hit rate falls from 64.056\% to 22.841\%, alongside
+the 16.480\% IPC loss. Near-LRU insertion plus slow promotion plausibly
+leaves reusable lines vulnerable, although aggregate counters alone do
+not establish the exact sequence of evictions.
+
+In contrast, lbm gains about 3.23\% IPC with either LRU1-based policy
+while its MPKI remains close to 2.88 and its L3 hit rate remains near
+zero. The provided metrics do not explain this IPC gain, changes in
+timing or other effects are possible but require further measurement.
+For milc, the baseline MPKI is 11.196 and the L3 hit rate is about
+0.002\%, yet the alternatives produce only small IPC changes. A high
+miss rate by itself therefore does not demonstrate that a different
+replacement order will improve performance.
+
+The absolute L1I hit rates are approximately 99.76--100\%, while L1D
+hit rates range approximately from 88.05\% to 99.90\% across the
+reported runs. The L2 and L3 hit rates vary more between workloads.
+A geometric mean of absolute hit rates is also sensitive to zero:
+a single zero makes the aggregate zero, as for the reported LRU\_slow
+L3 hit rate on lbm.
+
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{comparison_mpki.png}
+\caption{Absolute LLC MPKI by benchmark and policy.}
+\label{fig:mpki}
+\end{figure}
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{comparison_l3_hit_rate.png}
+\caption{Absolute L3 hit rates.}
+\label{fig:l3}
+\end{figure}
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.9\textwidth]{comparison_l1i_hit_rate.png}
+\caption{Absolute L1 instruction-cache hit rates.}
+\label{fig:l1i}
+\end{figure}
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=0.9\textwidth]{comparison_l1d_hit_rate.png}
+\caption{Absolute L1 data-cache hit rates.}
+\label{fig:l1d}
+\end{figure}
+\begin{figure}[htbp]
+\centering
+\includegraphics[width=\textwidth]{comparison_l2_hit_rate.png}
+\caption{Absolute L2 hit rates.}
+\label{fig:l2}
+\end{figure}
+\clearpage
+
+\section{Conclusion}
+On the supplied nine-workload results, standard LRU has the highest
+geometric-mean IPC. LRU1 and LRU\_slow are close to it, whereas the
+combined LRU1\_slow policy suffers a substantial bzip2 regression.
+The lbm improvement shows that inserting near LRU can help an individual
+workload, but that benefit does not generalize to this set.
+When bzip2 is excluded, LRU1\_slow instead leads with a 0.331\%
+geometric-mean IPC gain over LRU across the remaining eight workloads.
+Its full-suite regression is therefore driven primarily by bzip2.
+
+\end{document}
+
