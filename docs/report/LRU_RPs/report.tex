@@ -6,6 +6,7 @@
 \usepackage{fancyhdr}
 \usepackage{float}
 \usepackage{graphicx}
+\usepackage{placeins}
 \usepackage[hidelinks]{hyperref}
 
 \setlength{\parindent}{0pt}
@@ -94,24 +95,59 @@ LRU1\_slow & LRU & LRU-1 & One step toward MRU\\
 \end{table}
 
 \subsection{Implementation}
-The custom policies maintain a per-set ordered rank for each valid way:
-zero denotes MRU, and the largest rank denotes LRU. Invalidating a valid
-entry closes the resulting gap. On a hit, \texttt{LRU1} moves the hit
-to rank zero and adjusts the intervening ranks. The slow policies instead
-swap the hit with the immediately more recent entry, unless it is already
-MRU. On insertion, \texttt{LRU\_slow} assigns rank zero,
-\texttt{LRU1} and \texttt{LRU1\_slow} insert one position ahead of the
-LRU entry, adjusting other ranks. In partially filled sets this position
-is clamped to the available valid entries. Victim selection scans
-candidates for an invalid entry, or selects the largest valid rank.
+The custom policies store replacement metadata for every way: a
+\texttt{valid} bit and an integer \texttt{recency} rank. Each set's valid
+ways maintain distinct, contiguous ranks, with rank 0 as MRU and rank
+\(n-1\) as LRU when \(n\) ways are valid. At initialization every way is
+invalid; its rank is ignored until insertion. The rank values are
+independent of gem5's simulation ticks.
 
-The implementation groups replacement metadata into sets based on the
-assumption that a set's ways are instantiated consecutively. This
-assumption is important if the cache indexing or initialization changes.
+\subsubsection{Hit promotion}
+On a hit to a way at rank \(r\), the \texttt{LRU1} policy promotes it
+directly to MRU. Every other valid way with rank less than \(r\) is
+one rank older (its rank is incremented), and the hit way receives rank
+0. If \(r=0\), no metadata changes.
+
+The two slow policies implement gradual promotion instead. If the hit
+way has rank \(r>0\), the policy locates the valid way at rank \(r-1\)
+and swaps the two ranks. All other ways retain their ranks. A hit at
+rank 0 leaves the order unchanged. For example, a hit to D in
+\([A_0,B_1,C_2,D_3]\) produces
+\([A_0,B_1,D_2,C_3]\) with a slow policy, but
+\([D_0,A_1,B_2,C_3]\) with \texttt{LRU1}. The subscript denotes the
+recency rank.
+
+\subsubsection{Insertion and eviction}
+On insertion, \texttt{LRU\_slow} places the new way at rank 0 and
+increments the ranks of the other valid ways, shifting them toward LRU.
+For \texttt{LRU1} and \texttt{LRU1\_slow}, let \(m\) be the number of
+other valid ways in the set. The insertion rank is
+\[
+  p =
+  \begin{cases}
+    m-1, & m \geq 2,\\
+    0, & m < 2.
+  \end{cases}
+\]
+Every other valid way whose rank is at least \(p\) is shifted one
+position toward LRU, then the inserted way is assigned rank \(p\).
+This places a new line at LRU-1 in a full set; the clamp handles sets
+that are still filling. For example, after evicting E from the
+five-way ordering \([A_0,B_1,C_2,D_3,E_4]\), insertion of X gives
+\([A_0,B_1,C_2,X_3,D_4]\).
+
+Invalidation removes a valid way from the order: every valid way with a
+larger (less recent) rank is decremented, then the invalidated way's
+valid bit is cleared. This keeps the remaining ranks contiguous.
+Victim selection first returns an invalid candidate if present;
+otherwise it selects the candidate with the largest rank. The
+replacement metadata is associated with sets by grouping consecutive
+instantiated ways, following \texttt{BaseSetAssoc}'s initialization
+order.
+
 The baseline \texttt{LRURP} uses gem5's existing tick-based LRU rather
-than the custom rank stack; same-tick accesses can therefore be tied.
-The alternatives use their own stack metadata and do not modify the
-existing LRU implementation.
+than the custom rank stack. The three alternatives maintain their own
+rank metadata and do not modify the existing LRU implementation.
 
 \begin{figure}[H]
 \centering
@@ -351,8 +387,8 @@ L3 hit rate on lbm.
 \caption{Absolute L2 hit rates.}
 \label{fig:l2}
 \end{figure}
-\clearpage
 
+\FloatBarrier
 \section{Conclusion}
 On the supplied nine-workload results, standard LRU has the highest
 geometric-mean IPC. LRU1 and LRU\_slow are close to it, whereas the
