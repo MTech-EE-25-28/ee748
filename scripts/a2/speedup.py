@@ -74,12 +74,15 @@ def main():
     fig, ax = plt.subplots(figsize=(16, 7))
     width = 0.25
     for index, name in enumerate(FILES):
+        values = speedups[name]
+        geomean = math.exp(math.fsum(math.log(value) for value in values) / len(values))
+        plot_values = [*values, geomean]
         positions = [
             i + (index - (len(FILES) - 1) / 2) * width
-            for i in range(len(benchmarks))
+            for i in range(len(plot_values))
         ]
-        ax.bar(positions, speedups[name], width, label=name)
-        for position, value in zip(positions, speedups[name]):
+        ax.bar(positions, plot_values, width, label=name)
+        for position, value in zip(positions, plot_values):
             ax.annotate(
                 f"{value:.3f}×",
                 (position, value),
@@ -94,7 +97,9 @@ def main():
     max_value = max(value for values in speedups.values() for value in values)
     ax.set_ylim(0, max_value * 1.15)
     ax.axhline(1, color="black", linewidth=0.8, linestyle="--")
-    ax.set_xticks(range(len(benchmarks)), benchmarks, rotation=45, ha="right")
+    ax.set_xticks(
+        range(len(benchmarks) + 1), [*benchmarks, "Geomean"], rotation=45, ha="right"
+    )
     ax.set_ylabel("IPC speedup vs InO (×)")
     ax.set_title("IPC speedup relative to InO (InO baseline = 1×)")
     ax.legend(loc="upper center", bbox_to_anchor=(0.5, -0.18), ncol=3)
