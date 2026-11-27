@@ -1,0 +1,72 @@
+\ifdefined\combined\else
+\documentclass[conference]{../IEEEtran}
+\IEEEoverridecommandlockouts
+\input{../preamble}
+\begin{document}
+\fi
+
+\title{Vtrack: Defending Against All Rowhammer Attack Patterns by Tracking Victim Rows}
+\author{\IEEEauthorblockN{Hari Vikinesh}25m1229@iitb.ac.in\\
+\textit{Indian Institute of Technology, Bombay}
+}
+
+\maketitle
+
+\section{Introduction}
+
+Rowhammer defenses commonly track aggressor-row activations and refresh all rows within a blast radius once an activation threshold is reached. This can over-refresh rows that are not at risk, and distributed attacks force conservative thresholds. VTrack instead tracks estimated cumulative disturbance at potential victim rows and refreshes a victim when its counter reaches the safety threshold \cite{vtrack}.
+
+\begin{enumerate}
+  \item VTrack replaces aggressor counts with victim-centric counters that accumulate charge-loss estimates from nearby row activations.
+  \item It supports different blast radii and many-sided patterns without lowering the threshold to account for multiple aggressors, and uses a DRAM-resident Victim Counter Table when on-chip tracking capacity is insufficient.
+\end{enumerate}
+
+\section{Proposal}
+
+For each row activation, VTrack updates the counters of rows within the configured blast radius, scaling the increment with distance according to a decay factor. When a victim counter reaches the mitigation threshold, the controller refreshes that victim and resets its counter. The design also accounts for mitigative refreshes as new activations, since they can disturb neighboring rows. Tracking state is stored in LLC ways; for larger memories or counters, VTrack-MM backs the counters with a table in DRAM and caches active entries.
+
+Using ChampSim integrated with DRAMSim3 and trace-driven workloads, the paper compares VTrack with START and Rowhammer Cache. For a threshold of 32 and blast radius 1, VTrack improves average performance by 4.6% over START and reduces mitigative refreshes by 57.5%. Its benefit grows at larger blast radii, where aggressor-based schemes issue more unnecessary refreshes.
+
+\section{Key Takeaways}
+
+\begin{enumerate}
+  \item Tracking the estimated effect on victims aligns mitigation more closely with the failure condition than counting activity at aggressors.
+  \item Victim-centric tracking can distinguish rows that accumulate disturbance from nearby rows that are within the same nominal blast radius but remain below the risk threshold.
+  \item Tracking precision and metadata capacity are linked: large memories or high thresholds can move the counter table from LLC-resident storage to DRAM-backed storage.
+\end{enumerate}
+
+\section{Strengths}
+
+\begin{enumerate}
+  \item It includes security analysis for multiple aggressor patterns and accounts for refreshes issued by the mitigation mechanism itself.
+  \item The evaluation explores threshold, blast-radius, decay-factor, LLC-capacity, and workload-mix sensitivity, as well as a DRAM-backed configuration.
+\end{enumerate}
+
+\section{Questions}
+
+\begin{enumerate}
+  \item What is the effect of disturbance that varies across rows or devices, rather than following the modeled uniform decay factor?
+\end{enumerate}
+
+\section{Weaknesses}
+
+\subsection{Idea}
+
+VTrack's safety guarantee is based on a relative charge-loss model with a configured blast radius and distance decay. Real devices can have spatially varying disturbance and weak cells, so a model that is too optimistic about the affected rows or decay could undercount risk. The paper evaluates several parameter settings, but the protection guarantee ultimately depends on conservative device-specific bounds for those parameters.
+
+\subsection{Unanswered Questions}
+
+The design's conservative thresholds depend on the relationship between the modeled charge-loss units and the actual failure threshold. A method for calibrating and updating this relationship across device variation and aging would clarify how the security margin is maintained over a product lifetime.
+
+\section{Extension}
+
+An extension could combine the victim counters with device characterization data, using conservative per-region disturbance bounds instead of one global decay model.
+
+\ifdefined\combined
+\putbib[references]
+\else
+\bibliographystyle{IEEEtran}
+\bibliography{../references}
+
+\end{document}
+\fi
