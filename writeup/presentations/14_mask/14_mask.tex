@@ -1,0 +1,79 @@
+\ifdefined\combined\else
+\documentclass[conference]{../IEEEtran}
+\IEEEoverridecommandlockouts
+\input{../preamble}
+\begin{document}
+\fi
+
+\title{MASK: Redesigning the GPU Memory Hierarchy to Support Multi-Application Concurrency}
+\author{\IEEEauthorblockN{Hari Vikinesh}25m1229@iitb.ac.in\\
+\textit{Indian Institute of Technology, Bombay}
+}
+
+\maketitle
+
+\section{Introduction}
+
+Sharing a GPU among independent applications can improve utilization, but address translation becomes a major source of interference. A TLB miss can stall many warps while a page walk competes with data requests for cache and memory resources. MASK (Multi-Address Space Concurrent Kernels) redesigns the memory hierarchy to account for translation requests and reduce this interference \cite{mask}.
+
+\begin{enumerate}
+  \item TLB-Fill Tokens regulate insertions into the shared L2 TLB and use a bypass cache to reduce thrashing.
+  \item Address-Translation-Aware L2 Bypass and an Address-Space-Aware DRAM Scheduler reduce contention between page walks and data traffic.
+\end{enumerate}
+
+\section{Proposal}
+
+MASK applies translation-aware policies at multiple points in the memory hierarchy. TLB-Fill Tokens limit how aggressively address spaces insert entries into the shared L2 TLB, while a bypass cache retains useful translations that would otherwise be displaced. At the L2 cache, translation requests receive a bypass policy that protects their blocks from interference with data. At DRAM, the scheduler tracks the effect of queued work on each application and prioritizes translation requests when they are causing warps to stall. Together, the mechanisms aim to reduce both the frequency of page walks and the latency of those that remain.
+
+The evaluation compares MASK with existing translation designs, static partitioning, and an idealized all-TLB-hit system. On the evaluated workloads, MASK improves weighted speedup by 57.8% over the strongest baseline and comes within 23.2% of the ideal system.
+
+\section{Key Takeaways}
+
+\begin{enumerate}
+  \item Address translation can undermine GPU latency hiding because one miss can stall multiple warps, leaving too few ready warps to run.
+  \item Translation requests need policies across TLBs, caches, and DRAM; optimizing the TLB alone does not address downstream interference.
+  \item The components target different costs and provide complementary gains: fewer shared-TLB conflicts, better cache retention, and shorter page-walk latency.
+\end{enumerate}
+
+\section{Strengths}
+
+\begin{enumerate}
+  \item The paper traces the problem across the full memory hierarchy and connects translation stalls to lost GPU thread-level parallelism.
+  \item It evaluates each component separately as well as the combined design, making their individual roles and combined benefit easier to assess.
+  \item The evaluation covers multiple workload pairs and reports throughput and fairness, rather than relying on a single application mix or performance metric.
+\end{enumerate}
+
+\section{Questions}
+
+\begin{enumerate}
+  \item How sensitive are token allocation and the DRAM scheduler's application weights to workload phase changes during a kernel?
+  \item What is the cost of maintaining and updating the per-application state as the number of concurrently running address spaces grows beyond the evaluated range?
+  \item How does MASK interact with contemporary translation features such as large pages and address-translation coalescing?
+\end{enumerate}
+
+\section{Weaknesses}
+
+\subsection{Idea}
+
+The policies coordinate several shared structures using application identity and translation-request information. Their effectiveness therefore depends on accurate attribution and on the chosen priority trade-offs: prioritizing page walks can reduce translation stalls while delaying data requests from an application with many outstanding translations. The paper measures this interaction, but the best policy may depend on the mix and phase of applications.
+
+\subsection{Methodology}
+
+The evaluation uses simulated GPU configurations and randomly selected pairs from a finite benchmark pool. Pairs with low TLB miss rates in both applications are excluded, so the reported average emphasizes translation-sensitive mixes. This is useful for studying the target bottleneck, but it gives less evidence about the frequency of the gains across an unconstrained production workload distribution.
+
+\subsection{Unanswered Questions}
+
+The evaluation establishes benefits for the modeled configurations, but leaves open how the policies should arbitrate service guarantees when many address spaces have sustained translation pressure and very different memory demands.
+
+\section{Extension}
+
+An extension could make the policies jointly aware of translation progress and application-level service goals. For example, a controller could bound the time or bandwidth spent prioritizing page walks for one address space, then evaluate whether this preserves both latency hiding and fairness under a wider range of multiprogrammed workloads.
+
+\ifdefined\combined
+\putbib[references]
+\else
+\bibliographystyle{IEEEtran}
+\bibliography{../references}
+
+\end{document}
+\fi
