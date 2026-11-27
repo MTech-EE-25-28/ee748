@@ -1,0 +1,79 @@
+\ifdefined\combined\else
+\documentclass[conference]{../IEEEtran}
+\IEEEoverridecommandlockouts
+\input{../preamble}
+\begin{document}
+\fi
+
+\title{RegMutex: Inter-Warp GPU Register Time-Sharing}
+\author{\IEEEauthorblockN{Hari Vikinesh}25m1229@iitb.ac.in\\
+\textit{Indian Institute of Technology, Bombay}
+}
+
+\maketitle
+
+\section{Introduction}
+
+GPU registers are reserved for a warp for its lifetime according to the maximum number of simultaneously live registers, even when many of those registers are unused for much of execution. This can limit occupancy and leave register-file capacity idle. RegMutex combines compiler analysis with hardware support to time-share a portion of the register allocation between warps \cite{regmutex}.
+
+\begin{enumerate}
+  \item The compiler divides each kernel's registers into a permanently allocated base set and an extended set, inserting acquire and release points based on live-register analysis.
+  \item Hardware allocates extended registers from a shared pool when a warp reaches an acquire point and returns them at a release point.
+\end{enumerate}
+
+\section{Proposal}
+
+The base set holds registers needed throughout the regions where the warp does not own the extended set. The compiler marks program points where the live-register count crosses the base-set boundary. At an acquire point, a warp waits if no extended-register section is free; at a release point, it returns that section to the pool. The physical mapping for extended registers is then derived from the section assigned to the warp.
+
+The design moves allocation decisions from per-register renaming to coarse-grained acquire/release operations. The paper also studies a paired-warps variant, which limits sharing to pairs and reduces the arbitration structures. In GPGPU-Sim experiments on register-intensive kernels, the main design reduces execution cycles by up to 23%; results also show that gains depend on the selected extended-set size and the resulting acquire contention.
+
+\section{Key Takeaways}
+
+\begin{enumerate}
+  \item Register pressure is tied to peak liveness, so sharing registers across non-overlapping live ranges can improve occupancy without changing the program's logical register requirements.
+  \item The design trades static reservation for runtime coordination: more resident warps are possible, but warps may wait when they simultaneously need extended registers.
+  \item The base/extended partition is a consequential compiler choice because it controls both occupancy and how often warps acquire the shared pool.
+\end{enumerate}
+
+\section{Strengths}
+
+\begin{enumerate}
+  \item The compiler and hardware responsibilities are clearly divided, with simple pool-management state instead of a full register-renaming table.
+  \item The evaluation considers both performance under the baseline register-file size and resilience when the available register file is reduced.
+  \item The paired-warps specialization provides a concrete design point for trading some sharing flexibility for simpler arbitration.
+\end{enumerate}
+
+\section{Questions}
+
+\begin{enumerate}
+  \item How robust is the compiler's base/extended-set heuristic across kernels with different control-flow and register-liveness patterns?
+  \item How should the shared pool be sized when several kernels have different extended-set sizes or resource demands?
+  \item What is the impact of acquire stalls on fairness between warps, especially when a warp holds its extended set across a long region?
+\end{enumerate}
+
+\section{Weaknesses}
+
+\subsection{Idea}
+
+The benefit depends on a warp releasing its extended registers early enough for other warps to use them. If acquire/release regions overlap heavily across warps, increased nominal occupancy may be offset by waiting for pool sections. In addition, sharing is organized around a kernel's register partition; the paper notes that co-scheduling dissimilar kernels on an SM is unsupported and falls back to the default allocation mode.
+
+\subsection{Methodology}
+
+The evaluation uses GPGPU-Sim 3.2.2 configured as a GeForce GTX 480 and selects 16 applications, with the main occupancy analysis focused on eight register-limited kernels. The paper argues that the allocation problem persists on newer GPUs, but the reported performance gains are not measured on newer architectures or a broader set of current workloads. This limits how directly the numerical gains can be transferred to other GPU generations.
+
+\subsection{Unanswered Questions}
+
+The interaction between register sharing and other occupancy constraints, such as shared memory use and scheduler limits, is workload-dependent. A broader evaluation could clarify when the extra resident warps translate into execution-time gains and when acquire contention dominates.
+
+\section{Extension}
+
+One useful extension is a kernel-aware compiler and runtime policy that selects the base-set size using both live-range information and expected pool contention, then validates the choice across representative input sizes. This would make the central occupancy-versus-waiting trade-off explicit and could support a principled fallback when register demand changes across kernels.
+
+\ifdefined\combined
+\putbib[references]
+\else
+\bibliographystyle{IEEEtran}
+\bibliography{../references}
+
+\end{document}
+\fi
