@@ -1,0 +1,439 @@
+\documentclass[12pt,a4paper]{article}
+\usepackage[margin=0.85in]{geometry}
+\usepackage{amsmath,amssymb}
+\usepackage{array}
+\usepackage{booktabs}
+\usepackage{fancyhdr}
+\usepackage{float}
+\usepackage{graphicx}
+\usepackage{placeins}
+\usepackage{listings}
+\usepackage{xcolor}
+\usepackage{tikz}
+\usetikzlibrary{arrows.meta,positioning,fit,calc}
+\usepackage[hidelinks]{hyperref}
+
+\setlength{\parindent}{0pt}
+\setlength{\parskip}{0.45em}
+\pagestyle{fancy}
+\fancyhf{}
+\lhead{EE 748 Assignment 2}
+\rhead{Freeflow Core on gem5}
+\cfoot{\thepage}
+\setlength{\headheight}{15pt}
+\graphicspath{{assets/}}
+
+\lstset{basicstyle=\ttfamily\scriptsize,numbers=left,numberstyle=\tiny\color{gray},
+  numbersep=5pt,frame=single,breaklines=true,columns=fullflexible,
+  keywordstyle=\color{blue!60!black},commentstyle=\color{green!40!black},
+  language=C++,showstringspaces=false,xleftmargin=3em,framexleftmargin=3em}
+% \src{file}{first}{last}: source lines with their real line numbers
+\newcommand{\src}[3]{\lstinputlisting[firstline=#2,lastline=#3,firstnumber=#2]{src/#1}}
+
+\sloppy
+\begin{document}
+
+\pagenumbering{roman}
+\begin{titlepage}
+\thispagestyle{empty}
+\centering
+\vspace*{1.4cm}
+{\Large\textbf{EE 748: Advanced Topics in Computer Architecture}\par}
+\vspace{0.5cm}
+{\LARGE\textbf{Assignment 2}\par}
+\vspace{1.2cm}
+{\large Freeflow Core on the Gem5 O3 Model: Implementation and Evaluation\par}
+\vfill
+\textbf{Team ID: 1}
+
+\begin{tabular}{ll}
+  Tamilaruvi S   & 23B1286\\
+  Athav Vantan B & 23B1306\\
+  Hari Vikinesh  & 25M1229\\
+\end{tabular}
+\vfill
+{\large November 2026\par}
+\end{titlepage}
+
+\pagenumbering{arabic}
+\tableofcontents
+\clearpage
+
+\section{Objective}
+Implement the Freeflow Core (FC) of Choudhary et al.\ (ICCD 2019) inside the gem5 out-of-order (O3) CPU model and evaluate it against an in-order (InO) core and the unmodified out-of-order (O3) core. The three cores share the same cache hierarchy, memory system, benchmarks and simulation windows; only the core's scheduling organisation changes. We report IPC normalised to the in-order core and to the O3 core, analyse how full the three FC queues are on each workload, and document the code that implements the Instruction Slice Table (IST), the Freeflow Instruction Slice Table (FIST), the Register Dependency Table (RDT), the three in-order queues and the latency counters. Section~\ref{sec:status} lists exactly what is and is not implemented with respect to Freeflow and to the Load Slice Core (LSC).
+
+%------------------------------------------------------------------
+\section{Introduction}
+An in-order core is simple and energy-efficient but stalls on the first instruction whose operands are not ready. An out-of-order core hides these stalls by searching a large window for ready instructions, at a high energy cost. The Load Slice Core (LSC) sits between the two: it separates the \emph{memory} instructions and the instructions that generate their addresses (address-generating instructions, AGIs) into a second in-order queue (B-Q), so that loads can run ahead of the compute queue (A-Q) and expose memory-level parallelism.
+
+The Freeflow paper observes that decoupling memory from compute is not sufficient. Consider
+\begin{center}\ttfamily\small
+\begin{tabular}{ll}
+I1: add r1,r2,r3 & \% AGI, oldest\\
+I2: ld  r4,[r1+8] & \% long-latency miss\\
+I3: add r5,r4,r6 & \% depends on the load I2\\
+I4: add r6,r2,r3 & \% ready, youngest
+\end{tabular}
+\end{center}
+I1 and I2 go to B-Q, I3 and I4 to A-Q. While the miss is outstanding I3 sits at the head of A-Q and blocks the ready instruction I4. Freeflow detects such blocking instructions and re-routes them, on their next dynamic execution, to a third in-order queue (C-Q), so that A-Q keeps flowing. The design therefore has three in-order queues, one policy that decides where an instruction goes (IST, FIST), two small 3-bit counters that train the FIST, and a priority issue policy (B-Q, then C-Q, then A-Q).
+
+%------------------------------------------------------------------
+\section{Solution}
+
+\subsection{Design overview and design decisions}
+Figure~\ref{fig:arch} shows how the Freeflow structures sit in the gem5 O3 pipeline. The decisions below shape everything that follows.
+
+\begin{figure}[H]
+\centering
+\resizebox{\linewidth}{!}{%
+\begin{tikzpicture}[font=\scriptsize,>=Stealth,
+  box/.style={draw,rounded corners=2pt,minimum height=0.9cm,minimum width=2.1cm,align=center,fill=blue!6},
+  q/.style={draw,minimum height=0.7cm,minimum width=4.6cm,align=center},
+  tab/.style={draw,dashed,rounded corners=2pt,fill=orange!12,minimum height=0.8cm,minimum width=2.4cm,align=center}]
+% front end
+\node[box] (fetch) at (0,0) {Fetch};
+\node[box] (dec) at (3.0,0) {Decode\\(steering)};
+\node[box] (ren) at (6.0,0) {Rename\\(slice training)};
+\node[box] (disp) at (9.2,0) {Dispatch\\(IEW)};
+\draw[->] (fetch)--(dec); \draw[->] (dec)--(ren); \draw[->] (ren)--(disp);
+% tables
+\node[tab] (ist) at (3.0,2.1) {IST \& FIST\\128 entries, 2-way};
+\node[tab] (rdt) at (6.0,2.1) {RDT\\per physical register};
+\draw[->,dashed] (ist)--(dec) node[midway,right]{lookup};
+\draw[->,dashed] (rdt)--(ren) node[midway,right]{read / write};
+\draw[->,dashed] (rdt.west)--(ist.east);
+% queues
+\node[q,fill=green!14] (cq) at (9.2,-1.9) {C-Q (21): FIST hits};
+\node[q,fill=blue!14]  (bq) at (9.2,-2.8) {B-Q (21): memory ops + AGIs (IST)};
+\node[q,fill=gray!18]  (aq) at (9.2,-3.7) {A-Q (21): all other instructions};
+\draw[->,very thick] (disp.south)--(9.2,-1.5) node[midway,right]{steered by queue id};
+% select, FU, ROB
+\node[box,fill=yellow!18,minimum width=2.7cm] (sel) at (3.6,-2.8) {Issue select\\heads only: B $>$ C $>$ A\\2 per cycle};
+\draw[->] (cq.west)-|(sel.north east); \draw[->] (bq.west)--(sel.east); \draw[->] (aq.west)-|(sel.south east);
+\node[box,fill=red!8,minimum width=2.7cm] (fu) at (-0.3,-2.8) {Shared FU pool\\2 int, 1 fp, 1 ld/st};
+\draw[->] (sel)--(fu);
+\node[box,fill=green!10,minimum width=2.7cm] (rob) at (-0.3,-4.9) {ROB (scoreboard)\\in-order commit};
+\draw[->] (fu)--(rob);
+% counters
+\node[tab,minimum width=3.2cm] (rc) at (13.9,-1.9) {Reset counter\\C-Q head $\rightarrow$ FIST invalidate};
+\node[tab,minimum width=3.2cm] (sc) at (13.9,-3.7) {Set counter\\A-Q head $\rightarrow$ FIST insert};
+\draw[->] (cq.east)--(rc.west); \draw[->] (aq.east)--(sc.west);
+\end{tikzpicture}}
+\caption{Freeflow structures added to the gem5 O3 pipeline. Dashed boxes are the new tables (the RDT supplies producer PCs to the IST); the three queues replace the single instruction queue.}
+\label{fig:arch}
+\end{figure}
+
+\begin{itemize}
+\item \textbf{Rename and the ROB are kept.} The paper's core uses a scoreboard that records instructions in program order at dispatch and retires them in order. In gem5 the ROB plays exactly this role, and it also carries the squash, exception and replay machinery. We therefore keep rename, the ROB, the LSQ and the branch predictor, and replace only the instruction queue's \emph{scheduler}.
+\item \textbf{The IQ becomes three FIFOs.} Each queue is a program-ordered list; only its head may issue. The previous per-op-class ready heaps and the oldest-first selection are removed.
+\item \textbf{Wake-up is unchanged.} The dependency graph still marks source operands ready; this now only sets a ready flag (\texttt{ffReady}) on the instruction, and selection looks only at queue heads.
+\item \textbf{The RDT is indexed by physical register}, as requested for this assignment (LSC indexes it by architectural register).
+\end{itemize}
+All additions are tagged \texttt{[FREEFLOW]} in the source. Files changed: \texttt{freeflow.hh} (new), \texttt{decode.cc/hh}, \texttt{rename.cc}, \texttt{inst\_queue.cc/hh}, \texttt{iew.cc/hh}, \texttt{dyn\_inst.hh}, \texttt{cpu.hh}.
+
+\subsection{Table structures: IST, FIST and RDT}
+\label{sec:tables}
+All three structures are bundled in \texttt{FreeflowTables} (header-only \texttt{freeflow.hh}) and owned by the CPU, so decode, rename and the IQ share them.
+
+\begin{table}[H]
+\centering
+\caption{Structure of the Freeflow tables.}
+\label{tab:tables}
+\small
+\begin{tabular}{p{2.0cm}p{3.1cm}p{3.2cm}p{5.3cm}}
+\toprule
+Table & Organisation & Key $\rightarrow$ content & Written / read by\\
+\midrule
+IST & 128 entries, 2-way, LRU tag array (\texttt{PCTagCache}) & PC (valid bit + tag, no data) & Written in rename (slice training); read in decode.\\
+FIST & 128 entries, 2-way, LRU tag array (\texttt{PCTagCache}) & PC (valid bit + tag) & Inserted by the A-Q set counter, invalidated by the C-Q reset counter (both in the IQ); read in decode.\\
+RDT & vector indexed by physical register flat index; grown on demand & valid bit + PC of the last instruction that wrote that register & Written for every destination in rename; read for the sources of memory ops and IST instructions.\\
+Counters & two 3-bit saturating counters (max 7), threshold 6 & cycles the head of A-Q (set) or C-Q (reset) has been waiting & Updated every cycle in the IQ.\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\paragraph{PC tag array.} The set index is $(\mathrm{PC}\gg 2)\bmod \text{numSets}$ (64 sets for 128 entries, 2 ways). A hit refreshes the LRU timestamp; an insert reuses an invalid way, otherwise evicts the way with the smallest timestamp. Invalidate clears only the valid bit.
+\src{freeflow.hh}{47}{82}
+
+\paragraph{RDT.} One entry per physical register; \texttt{setProducer} records the PC of the instruction that renames that register as a destination, \texttt{getProducer} returns it for a source.
+\src{freeflow.hh}{125}{156}
+
+\paragraph{Bundle and counters.} Definition of the Freeflow Table structure
+\src{freeflow.hh}{158}{177}
+
+\subsection{Instruction steering in decode}
+After decode an instruction is classified once and tagged with a queue id (\texttt{ffQueue}); the tag follows the instruction through rename and dispatch. The order of the checks encodes the paper's rule: memory instructions and IST hits go to B-Q, FIST hits to C-Q, everything else to A-Q. Memory barriers also go to B-Q so that they stay ordered with loads and stores. The key is the instruction's PC (\texttt{pcState().instAddr()}); all micro-ops of one x86 macro-op share a key.\\
+A per-queue steering counter is exposed as \texttt{decode.ffSteered::\{AQ,BQ,CQ\}}.
+\src{decode.cc}{701}{723}
+
+\subsection{IST training in rename (iterative backward slice)}
+IST entries are created by the iterative backward dependency analysis of LSC, using the RDT. After an instruction has been renamed:
+\begin{enumerate}
+\item If it is a memory operation, or its PC is already in the IST (it is part of a known slice), the RDT is read for each source physical register and the producer's PC is inserted in the IST.
+\item Then the instruction becomes the last writer of each of its destination physical registers in the RDT.
+\end{enumerate}
+\src{rename.cc}{754}{774}
+\paragraph{Worked example.} For the loop body \texttt{I1: add r1} $\rightarrow$ \texttt{I2: ld r4,[r1+8]}: in the first dynamic iteration I2 is a memory operation, so its source (the physical register written by I1) is looked up in the RDT and I1's PC enters the IST. I1 itself was already steered to A-Q in this iteration. In the next iteration I1 hits in the IST and is steered to B-Q; when it passes rename, \emph{its} sources are looked up and the producers of I1's operands enter the IST. Repeating this walks the slice backwards one level per iteration, as in LSC.
+
+\subsection{Populating the queues, capacity and stall signals}
+\label{sec:populate}
+\paragraph{Capacity.} The three queues are three \texttt{IQUnit}s, in the fixed order A, B, C, created in the Python configuration with the \emph{same} \texttt{FUPool} object (so free functional units are arbitrated among the heads of all queues). \texttt{findIQ()} now returns \texttt{iqs[inst->ffQueue]}, so each instruction can only occupy a slot in its own queue, and the existing free-entry accounting becomes per queue (3$\times$21 entries).
+\src{inst_queue.cc}{678}{686}
+\paragraph{Insertion.} \texttt{insert()} and \texttt{insertNonSpec()} (which also handles barriers) call \texttt{ffEnqueue()}, which appends the instruction at the tail of its queue in program order and clears its ready flag. Wake-up later sets \texttt{ffReady}. Instructions replayed after a cache-blocked or deferred access re-enter the queue in program-order position (\texttt{ffEnqueueSorted}) because they left the queue when they issued and are older than everything that is left.
+\src{inst_queue.cc}{821}{848}
+\paragraph{Full signals and dispatch stalls.} Dispatch is in order, so when the instruction at the head of the dispatch group needs a queue that is full, dispatch stalls and the remaining instructions go to the skid buffer. This is the head-of-line blocking of a real in-order dispatch stage. The stall is released only when the queue needed by the \emph{oldest waiting} instruction has a free slot (and not when the sum over the queues is non-full):
+\src{iew.cc}{715}{724}
+The stall is counted per queue in \texttt{iew.ffQueueFullEvents::\{AQ,BQ,CQ\}}. Rename still estimates IQ space from the sum of the three queues; the exact per-queue check is done at dispatch.
+
+\subsection{Issue from the queues}
+\label{sec:issue}
+Every cycle \texttt{scheduleReadyInsts()} (i) retries deferred and cache-blocked memory instructions, (ii) updates the latency counters (Section~\ref{sec:counters}), and (iii) hands out up to \texttt{issueWidth} issue slots to queue heads in the priority order \textbf{B-Q, then C-Q, then A-Q}, as in the paper (C-Q before A-Q because its head is older than A-Q's head). For each queue the loop issues its head while slots remain; it stops when the head is not ready (in-order: the head blocks its queue), or when no functional unit is free for it. A queue that stops does not prevent the others from issuing. If two instructions are ready in the same queue and no other queue has a ready head, both issue in the same cycle.
+\src{inst_queue.cc}{1002}{1049}
+The functional-unit allocation, latency handling, \texttt{FUCompletion} events and memory-dependence hand-off are those of the original IQ, moved into \texttt{ffTryIssue()}. Because loads, stores and AGIs share B-Q and issue in order, loads and stores with unresolved addresses cannot conflict; the gem5 memory-dependence unit is nevertheless kept as a safety net.
+
+\subsection{Set counter and reset counter}
+\label{sec:counters}
+Both counters live in \texttt{FreeflowTables} and are updated once per cycle by \texttt{ffUpdateHeadCounters()}; the second counter is read at issue time.
+
+\begin{itemize}
+\item \textbf{Set counter (head of A-Q).} It counts cycles in which the A-Q head is present and \emph{not ready}. It is reset when the head instruction changes (tracked by the head's sequence number), when the head issues, and on squash. When it exceeds the threshold (6, i.e.\ it reaches its saturating maximum of 7) the head's PC is inserted in the FIST and the counter restarts. Non-speculative instructions waiting for commit are excluded, since their wait is not caused by a long-latency producer. With a 4-cycle L1, a wait of more than six cycles means the producing load missed in L1, which is what the paper intends.
+\item \textbf{Reset counter (head of C-Q).} It counts cycles in which the C-Q head is not ready. When a C-Q instruction issues having waited \emph{fewer} than six cycles, its producer is no longer slow, so its PC is invalidated in the FIST and the instruction returns to A-Q on its next dynamic occurrence.
+\end{itemize}
+\src{inst_queue.cc}{929}{978}
+The invalidation happens in the issue loop shown in Section~\ref{sec:issue}. In the same function the occupancy of every queue is accumulated once per cycle (\texttt{iq.ffOccupancy}), and the cycles in which a head is blocked are counted (\texttt{iq.ffHeadBlocked}).
+
+\paragraph{Example.} A load misses in L1; its consumer reaches the head of A-Q, not ready. The set counter counts 1,2,\dots,7 over seven cycles and, as 7 $>$ 6, the consumer's PC enters the FIST and the counter restarts. On the next dynamic occurrence the consumer is steered to C-Q at decode, so younger independent A-Q instructions are no longer blocked. If later the producing load hits and the consumer, now at the head of C-Q, issues after only three cycles, the reset counter ($3<6$) invalidates the FIST entry.
+
+\subsection{Squash, replay and correctness}
+\begin{itemize}
+\item \textbf{Squash.} All three queues are filtered by thread and sequence number ($>$ the squashed sequence number) on a squash; the counters are cleared. The IQ-slot accounting is repaired by the existing squash path.
+\item \textbf{Non-speculative instructions and barriers} occupy a slot, block their queue's head, and become ready when commit calls \texttt{scheduleNonSpec()}.
+\item \textbf{Replay.} Loads that are cache-blocked, TLB-deferred or rescheduled re-enter B-Q at their program-order position.
+\item \textbf{Deadlock freedom.} Producers are always older than consumers. The oldest unissued instruction therefore has all its producers issued and sits at the head of its queue, so it can always eventually issue; dispatch is in order, so no capacity deadlock is possible.
+\item \textbf{FIST and IST are hints.} A wrong steering decision costs performance, never correctness, because commit stays in order through the ROB.
+\end{itemize}
+
+\begin{table}[H]
+\centering
+\caption{Gem5 statistics (all vectors have the entries AQ, BQ, CQ unless noted).}
+\small
+\begin{tabular}{lp{9cm}}
+\toprule
+Statistic & Meaning\\
+\midrule
+\texttt{decode.ffSteered} & Instructions steered to each queue at decode.\\
+\texttt{iq.ffIssued} & Instructions issued from each queue.\\
+\texttt{iq.ffHeadBlocked} & Cycles in which a queue's head was present but not ready.\\
+\texttt{iq.ffOccupancy} & Sum over cycles of the queue size (divide by \texttt{numCycles} for the average).\\
+\texttt{iew.ffQueueFullEvents} & Dispatch stalls caused by a full queue.\\
+\texttt{iq.ffFistInserts} (scalar) & FIST insertions by the set counter.\\
+\texttt{iq.ffFistInvalidates} (scalar) & C-Q issues that waited less than the threshold (FIST invalidation attempts).\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+%------------------------------------------------------------------
+\section{Evaluation}
+
+\subsection{Experimental setup and metrics}
+\textbf{Cores.} Three cores run the same workload windows: the in-order core (InO), the unmodified gem5 O3 core (single 32-entry instruction queue, oldest-first out-of-order issue) and the Freeflow core (three 21-entry in-order queues). The O3 and Freeflow results come from different gem5 builds: the O3 baseline from the original source, and Freeflow from the modified source, since the modified scheduler has no out-of-order mode.
+
+\begin{table}[H]
+\centering
+\caption{Simulated system.}
+\label{tab:cfg}
+\small
+\begin{tabular}{>{\bfseries\raggedright\arraybackslash}p{0.38\textwidth}>{\raggedright\arraybackslash}p{0.52\textwidth}}
+\toprule
+Parameter & Value\\
+\midrule
+Core frequency & 2 GHz, single core\\
+Fetch/decode/rename width & 2\\
+dispatch/issue/commit width & 2\\
+Instruction queue & O3: 32 entries; Freeflow: 3$\times$21 (A, B, C)\\
+ROB (Freeflow: scoreboard) & 64 entries\\
+Load queue / store queue & 16 / 16 entries\\
+Execution units & 2 int (ALU, mult/div) + 1 int ALU, 1 fp/SIMD, 1 load/store port\\
+Branch predictor, BTB, RAS & Tournament, 512-entry BTB, 16-entry RAS\\
+L1 I / L1 D & 32 KiB each, 4-way I / 8-way D, 4 cycles, 8 MSHRs; stride prefetcher on L1 D\\
+L2 & 512 KiB, 8-way, 8 cycles, 12 MSHRs\\
+Main memory & 4 GiB, 45 ns latency, 4 GB/s\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\textbf{Workloads and windows.} SPEC CPU2006 benchmarks (astar, bzip2, gamess, hmmer, lbm, mcf, milc, namd, sphinx3) are run for 200 million warmup instructions, 50M instructions detailed simulations for highest weighted simpoint.
+
+\textbf{Metrics.} Performance is IPC; all cores run at the same frequency and execute the same instruction window, so IPC ratios equal speedups. Aggregates are geometric means across the nine benchmarks. Queue occupancy is the average number of entries waiting in each queue per cycle.
+
+\subsection{Normalised performance}
+
+\begin{figure}[H]
+\centering\includegraphics[width=0.92\linewidth]{fig_speedup.pdf}
+\caption{Speedup over the in-order core (IPC ratio).}
+\label{fig:speedup}
+\end{figure}
+
+\input{tab_perf.tex}
+
+Over the nine benchmarks Freeflow is \textbf{1.74$\times$} faster than the in-order core (geometric mean, $+73.7\%$), against \textbf{2.12$\times$} for the O3 core. Freeflow therefore delivers \textbf{81.8\%} of the O3 performance (it lags by 18.2\%) and closes 66\% of the in-order-to-O3 gap. The paper reports 89.4\% over InO and a 14\% lag behind OoO on its (different) simulator and workload set; the trend is the same, with our Freeflow somewhat further from O3. Figure~\ref{fig:ffo3} shows the per-benchmark ratio.
+
+\begin{figure}[H]
+\centering\includegraphics[width=0.92\linewidth]{fig_ff_over_o3.pdf}
+\caption{Freeflow IPC as a percentage of the O3 IPC.}
+\label{fig:ffo3}
+\end{figure}
+
+The benchmarks fall in three groups.
+
+\begin{itemize}
+\item \textbf{Close to O3 (94--98\%):} lbm, mcf, gamess and sphinx3. lbm and mcf are dominated by last-level-cache (L2) misses (L2 hit rates of $0.4\%$ and $32\%$); with the memory system as the bottleneck, O3's wider window helps little over Freeflow. This agrees with the paper's remark that lbm and mcf gain little from the third queue.
+\item \textbf{Middle (79--85\%):} astar, bzip2, namd and milc.
+\item \textbf{Far from O3 (46\%):} hmmer, discussed in Section~\ref{sec:hmmer}.
+\end{itemize}
+
+milc is the only benchmark where Freeflow ($0.91\times$) is slower than the in-order core; O3 itself reaches only $1.08\times$. milc has a 0.03\% L2 (last-level) hit rate and the Freeflow run issues $2.65$ instructions per committed instruction (Section~\ref{sec:wrong}); we did not isolate the cause of the loss, so we regard the speculation overhead as a likely contributor, not as an established cause.
+
+\subsection{Queue occupancy}
+\input{tab_occ.tex}
+\begin{figure}[H]
+\centering\includegraphics[width=0.92\linewidth]{fig_occupancy.pdf}
+\caption{Average occupancy of A-Q, B-Q and C-Q (entries per cycle). The dashed line is the 21-entry capacity.}
+\label{fig:occ}
+\end{figure}
+\begin{figure}[H]
+\centering\includegraphics[width=0.92\linewidth]{fig_occ_total.pdf}
+\caption{Total entries waiting in the three queues. The remaining ROB entries hold instructions that have issued but not committed.}
+\label{fig:occtot}
+\end{figure}
+
+Figures~\ref{fig:occ} and~\ref{fig:occtot} and Table~\ref{tab:occ} show the following.
+\begin{itemize}
+\item \textbf{C-Q is lightly used everywhere}: 0.3--5.2 entries on average (1--25\% utilisation), and it never limits dispatch (zero or near-zero full events). The FIST routes only a small, selected set of instructions: 1--13\% of decoded instructions (Table~\ref{tab:stall}).
+\item \textbf{A-Q is the fullest queue where A holds most of the work}: milc (17.6 entries, 84\% utilisation), astar (16.2, 77\%), namd (14.6, 70\%), hmmer (11.0) and sphinx3 (10.7). In mcf, milc, namd and sphinx3 more than 65\% of the instructions are steered to A-Q.
+\item \textbf{B-Q is the fullest queue where the IST is large}: hmmer's B-Q holds 17.6 entries (84\% utilisation) and astar's 13.1.
+\item \textbf{lbm and gamess keep all queues nearly empty} (total 3.8 and 9.3 entries): their execution is bound by something other than the queues.
+\item The total queue occupancy never exceeds 34 entries, so the 64-entry ROB is never filled by waiting instructions alone.
+\end{itemize}
+
+\subsection{Steering, blocked heads and full queues}
+\input{tab_stall.tex}
+\begin{figure}[H]
+\centering\includegraphics[width=0.92\linewidth]{fig_steering.pdf}
+\caption{Percentage of decoded instructions steered to each queue.}
+\end{figure}
+\begin{figure}[H]
+\centering\includegraphics[width=0.92\linewidth]{fig_head_blocked.pdf}
+\caption{Percentage of cycles in which a queue's head was present but not ready.}
+\end{figure}
+\begin{figure}[H]
+\centering\includegraphics[width=0.92\linewidth]{fig_queue_full.pdf}
+\caption{Dispatch stalls caused by a full queue, per 1000 issued instructions (symmetric-log axis).}
+\label{fig:full}
+\end{figure}
+
+\paragraph{Steering.} B-Q receives 25--55\% of the instructions: loads and stores are 24\% of the dynamic instructions in the gamess run, and the IST adds further address-generating instructions. gamess and lbm have the highest B-Q shares (55\%, 54\%), mcf, milc, namd and sphinx3 the lowest (26--30\%).
+
+\paragraph{Which queue stalls dispatch.} The queue that limits dispatch is determined by where the bulk of the work goes (Figure~\ref{fig:full}). A-Q is the limiting queue for astar, bzip2, milc, namd, sphinx3 and mcf (up to 103 stalls per 1000 issued instructions for milc); B-Q is the limiting queue for hmmer (256 per 1000, the highest value of all) and gamess. C-Q is never limiting.
+
+\paragraph{Blocked heads.} In hmmer, astar and milc a head is blocked in 50--80\% of cycles in every queue (Table~\ref{tab:stall}), whereas in lbm and gamess the figure is 15--38\%. The C-Q head is blocked for 49--82\% of the cycles in astar, hmmer, milc and namd: the instructions the FIST places there are by construction those that wait for a slow producer.
+
+\subsection{Speculation overhead}
+\label{sec:wrong}
+\begin{figure}[H]
+\centering\includegraphics[width=0.92\linewidth]{fig_wrongpath.pdf}
+\caption{Instructions issued per committed instruction in the Freeflow runs.}
+\end{figure}
+The number of instructions issued exceeds the number committed by 1.37--1.64$\times$ on eight benchmarks and by 2.65$\times$ on milc. The issued count includes squashed (wrong-path) instructions and replayed memory operations, so the ratio is an upper bound on wrong-path work. The ratio is not available for the other two cores in the files we have, so we cannot say how much of this is specific to Freeflow.
+
+\subsection{Discussion of hmmer}
+\label{sec:hmmer}
+hmmer is the clear outlier: Freeflow reaches only 46\% of the O3 IPC. Several measurements point at B-Q: its average occupancy is 17.6 of 21 entries, dispatch stalls on a full B-Q 256 times per 1000 issued instructions, 49\% of the instructions are steered to B-Q, and hmmer has the largest C-Q share (12.6\%). hmmer's L1 D hit rate is 99.8\%, i.e.\ it is not memory-bound, so the loss comes from serialising a large IST slice through a single in-order queue with a small capacity. This is consistent with the data, but we have not run a B-Q-size experiment to confirm it. Table~\ref{tab:perfnote} summarises the per-benchmark reading of the data.
+
+\begin{table}[H]
+\centering
+\caption{Per-benchmark reading of the measurements}
+\label{tab:perfnote}
+\small
+\begin{tabular}{lp{12cm}}
+\toprule
+Benchmark & Observation\\
+\midrule
+astar & FF at 79\% of O3. A-Q 77\% full on average, 46 A-Q-full stalls per 1000; A-Q head blocked 63\% of cycles.\\
+bzip2 & 80\% of O3, lowest absolute speedup of the middle group. A-Q-full stalls 34/1000; B-Q 17/1000.\\
+gamess & 94\% of O3. Queues nearly empty (4.8/4.2/0.3); B-Q is the only queue that ever fills (14/1000).\\
+hmmer & 46\% of O3. B-Q 84\% full and 256 stalls/1000; largest IST and C-Q share. Likely limited by B-Q capacity.\\
+lbm & 98\% of O3. Queues almost empty (1.9/1.7/0.3); memory-bound (L2 hit 0.4\%), so both cores wait for DRAM.\\
+mcf & 96.5\% of O3. 72\% of the instructions go to A-Q; memory-bound; C-Q share only 1.1\%.\\
+milc & 85\% of O3, but below the in-order core. A-Q 84\% full, 104 stalls/1000; $2.65\times$ issued per committed instruction.\\
+namd & 80\% of O3. A-Q 70\% full; 66\% of the work is in A-Q; 63 A-Q-full stalls/1000.\\
+sphinx3 & 94\% of O3. A-Q 51\% full on average; 25 A-Q-full stalls/1000.\\
+\bottomrule
+\end{tabular}
+\end{table}
+
+\subsection{Mismatches}
+\begin{itemize}
+\item \textbf{Different simulator and core model from the paper.} The paper uses Sniper and a purpose-built scoreboard core; we reuse gem5's rename, ROB, LSQ and memory-dependence unit. Absolute numbers are therefore not comparable with the paper's.
+\item \textbf{Cold tables.} The IST, FIST and RDT are trained only while the detailed core runs; the timing warm-up does not populate them. The 50 M-instruction window amortises this, but the first iterations of every loop run without steering.
+\item \textbf{One window per benchmark.} Each result is a single 50 M-instruction window, not a PinPoints-style set of regions.
+\item \textbf{Occupancy statistics are averages.} They show how full the queues are, not how often they reach 21 entries; the full-event counts are the closest measure of that.
+\end{itemize}
+
+%------------------------------------------------------------------
+\FloatBarrier
+% \section{Implementation status}
+% \label{sec:status}
+% Table~\ref{tab:status} summarises what is implemented and what is not, separately for the Freeflow-specific parts and for the Load Slice Core parts that Freeflow builds on.
+%
+% \begin{table}[H]
+% \centering
+% \caption{Implementation status. \textbf{Done}: implemented as in the paper. \textbf{Simplified}: implemented with a documented difference. \textbf{Not done}.}
+% \label{tab:status}
+% \small
+% \begin{tabular}{p{4.2cm}p{1.7cm}p{8.6cm}}
+% \toprule
+% Feature & Status & Notes\\
+% \midrule
+% \multicolumn{3}{l}{\emph{Freeflow Core}}\\
+% Three in-order queues A, B, C (3$\times$21) & Done & Per-queue capacity, in-order dispatch stall on the needed queue.\\
+% IST (128-entry, 2-way, LRU) & Done & Trained in rename; read in decode.\\
+% FIST (128-entry, 2-way, LRU) & Done & Inserted by set counter, invalidated by reset counter.\\
+% RDT & Simplified & Indexed by physical register (not architectural); not repaired on squash.\\
+% Steering order: memory/IST $\rightarrow$ B, FIST $\rightarrow$ C, rest $\rightarrow$ A & Done & Done in decode; barriers also to B.\\
+% Set / reset counters (3 bit, threshold 6) & Simplified & Count only cycles with a \emph{not ready} head; non-speculative heads excluded; invalidation statistic counts every C-Q issue below threshold.\\
+% Priority issue B $>$ C $>$ A, 2 per cycle & Done & Shared FU pool; per-queue in-order heads.\\
+% Scoreboard and in-order commit & Simplified & Provided by the gem5 ROB (64 entries) and rename, which are more complex than a scoreboard.\\
+% Branch penalty (7 InO / 9 others) & Simplified & Approximated with a 3-cycle commit-to-fetch delay.\\
+% Memory ordering by in-order B-Q & Simplified & Holds, but gem5's memory-dependence unit and violation detection are retained as a safety net.\\
+% Energy and area evaluation (McPAT) & Not done & Not part of this assignment; energy claims of the paper are not evaluated.\\
+% PinPoints sampling & Not done & One 50 M window per benchmark.\\
+% Run-time switch Freeflow/O3 & Not done & The O3 baseline needs the original gem5 build.\\
+% Per-queue size sweep & Not done & Queue sizes can only be changed together (\texttt{--ff-queue-entries}).\\
+% \midrule
+% \multicolumn{3}{l}{\emph{Load Slice Core}}\\
+% Memory + AGIs in a second in-order queue (B-Q) & Done & Shared with Freeflow.\\
+% Iterative backward slice with IST + RDT & Simplified & Done in rename; RDT per physical register; stores' data sources are treated as address sources, so the IST can be over-inclusive.\\
+% Store split into address and data operations & Not done & A store is a single operation in B-Q.\\
+% Stand-alone LSC configuration (2 queues, no C-Q) & Not done & Would require disabling FIST training and using two queues; not provided or evaluated, so LSC is not a comparison point in this report.\\
+% Freeway-style slice reordering, FXA, RENO & Not done & Not part of the Freeflow paper's design either.\\
+% \bottomrule
+% \end{tabular}
+% \end{table}
+%
+%------------------------------------------------------------------
+\FloatBarrier
+\section{Conclusion}
+We implemented the Freeflow core's A/B/C in-order queues, the IST, the FIST, the RDT, the set and reset latency counters and the B$>$C$>$A issue policy in the gem5 O3 model. On nine SPEC CPU2006 workloads Freeflow is 1.74$\times$ faster than the in-order core and reaches 81.8\% of the out-of-order core's performance; it is within about 6\% of O3 on four memory-bound or low-ILP workloads and furthest from it on hmmer (46\%), where B-Q capacity is the likely limiter. The queue-occupancy analysis shows that C-Q is lightly used (average 0.3--5.2 entries) and never limits dispatch, while A-Q or B-Q, depending on where the work is concentrated, is the queue that fills. Natural next steps are a B-Q size sweep, a store-address/data split, an IST that excludes store-data sources, and an LSC configuration for a direct comparison.
+
+% \appendix
+% \section{How to run}
+% \begin{lstlisting}[numbers=none,language=bash]
+% # Freeflow (gem5 built from the modified src/cpu/o3)
+% gem5.opt se_run.py --fastforward-insts N --warmup-insts M --detailed-insts 50000000 \
+%     --binary ./bench ... --freeflow --rob-entries 64
+% # O3 baseline: same command without --freeflow, on gem5 built from the ORIGINAL o3
+% # Plots: python3 plot_ff_queues.py   (reads ./<benchmark>/stats.log)
+% \end{lstlisting}
+
+\end{document}

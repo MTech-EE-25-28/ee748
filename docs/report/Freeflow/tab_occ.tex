@@ -1,0 +1,19 @@
+\begin{table}[h]
+\centering
+\caption{Average queue occupancy (entries per cycle; capacity 21 each) and utilisation of the queue (occupancy / 21).}
+\label{tab:occ}
+\small
+\begin{tabular}{lrrrrrrr}
+\toprule
+Benchmark & A-Q & B-Q & C-Q & Total & A-Q util. & B-Q util. & C-Q util. \\
+\midrule
+astar & 16.2 & 13.1 & 3.4 & 32.8 & 77\% & 63\% & 16\% \\
+bzip2 & 9.0 & 6.9 & 1.6 & 17.4 & 43\% & 33\% & 8\% \\
+gamess & 4.8 & 4.2 & 0.3 & 9.3 & 23\% & 20\% & 2\% \\
+hmmer & 11.0 & 17.6 & 5.2 & 33.9 & 52\% & 84\% & 25\% \\
+lbm & 1.9 & 1.7 & 0.3 & 3.8 & 9\% & 8\% & 1\% \\
+mcf & 9.9 & 3.8 & 0.3 & 14.0 & 47\% & 18\% & 2\% \\
+milc & 17.6 & 8.0 & 2.8 & 28.3 & 84\% & 38\% & 13\% \\
+namd & 14.6 & 6.6 & 1.6 & 22.8 & 70\% & 31\% & 8\% \\
+sphinx & 10.7 & 3.9 & 0.5 & 15.1 & 51\% & 19\% & 2\% \\
+\bottomrule\end{tabular}\end{table}
